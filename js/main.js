@@ -227,8 +227,9 @@ function open(next) {
   game = new G.make({ canvas, ui });
   ui.hud(game.hud());
   ui.pads(game.pads);
-  layout();
+  // 先填上数字再量地方，不然信息栏会比实际矮
   game.refresh();
+  layout();
   menu();
   last = 0;
   raf = requestAnimationFrame(loop);

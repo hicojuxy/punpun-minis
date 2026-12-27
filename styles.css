@@ -288,6 +288,9 @@ body.playing {
   box-sizing: content-box;
 }
 
+/* 光标由游戏自己画，不要浏览器的焦点框 */
+#stage canvas:focus { outline: none; }
+
 #stage.pan canvas { touch-action: manipulation; }
 
 /* 大图放不下时在里面滑动。用 margin:auto 居中，不会把左上角推出去 */
