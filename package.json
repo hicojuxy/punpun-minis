@@ -2,5 +2,6 @@
   "name": "punpun-minis",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "scripts": { "test": "node --test", "bundle": "node pack.mjs" },
+  "devDependencies": { "esbuild": "0.28.2" }
 }

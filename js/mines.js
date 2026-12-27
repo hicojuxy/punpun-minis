@@ -5,6 +5,7 @@ import { play, buzz } from './audio.js';
 import { store } from './store.js';
 import { earn } from './stickers.js';
 import { clamp, clock, dayKey } from './util.js';
+import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
 
 const NUM = ['', '#2F6FB3', '#2E7D52', '#C23B34', '#5B3F9E', '#9A4A14', '#137C84', '#1E2A24', '#6A6F68'];
@@ -42,6 +43,7 @@ export class MinesGame {
       help: [
         ['翻开', '点一下掀开被子。第一下一定安全。'],
         ['放鱼干', '觉得底下有胖胖，就长按放一条鱼干，或者点下面的按钮换成放鱼干。电脑上用右键。'],
+        ['缩放', '客厅、整间屋子和每日一窝可以用加减键调大小。棋盘超出屏幕时，拖动查看其他格子。'],
         ['点数字', '旁边的鱼干数对上了，点数字能一次翻开其余的。'],
         ['闻一闻', `胖胖的鼻子帮你找一格安全的，每局 ${HINTS} 次。用过的那局不记最快用时。`],
         ['键盘', '方向键移动，空格翻开，F 放鱼干，H 闻一闻，P 暂停。'],
@@ -56,11 +58,12 @@ export class MinesGame {
       { id: 'tool', label: '翻开', icon: 'open', main: true },
       { id: 'hint', label: `闻一闻 ${HINTS}`, icon: 'nose' },
     ];
-    if (this.level === 'big') list.push({ id: 'out', label: '缩小', icon: 'minus' }, { id: 'in', label: '放大', icon: 'plus' });
+    if (this.level !== 'small') list.push({ id: 'out', label: '缩小', icon: 'minus' }, { id: 'in', label: '放大', icon: 'plus' });
     return list;
   }
 
   start(level, saved) {
+    this.cancelTouch();
     this.demo = false;
     this.level = level;
     const L = LEVELS[level];
@@ -82,8 +85,7 @@ export class MinesGame {
     this.ending = 0;
     this.ui.hud(this.hud());
     this.ui.pads(this.pads);
-    this.syncPads();
-    this.fitCells();
+    this.fitCells(false);
     if (level === 'daily' && !saved) {
       const mid = Math.floor(this.core.h / 2) * this.core.w + Math.floor(this.core.w / 2);
       this.animate(mid, [...this.core.open.keys()].filter((i) => this.core.open[i]));
@@ -93,6 +95,7 @@ export class MinesGame {
   }
 
   pause() {
+    this.cancelTouch();
     this.keep();
   }
 
@@ -107,19 +110,26 @@ export class MinesGame {
     this.fitCells();
   }
 
-  fitCells() {
+  fitCells(preserve = true) {
     const c = this.core;
     if (!this.aw) return;
     const fit = Math.min((this.aw - 12) / c.w, (this.ah - 12) / c.h);
-    // 小图整张放得下；大图每格至少 30，放不下就在里面滑动
-    this.cell = Math.floor(clamp(Math.max(fit, this.level === 'big' ? 30 : 22) * this.zoom, 22, 58));
+    this.cancelTouch();
+    const anchor = preserve && this.cell ? this.ui.boardCenter() : null;
+    const base = Math.max(fit, this.level === 'big' ? 32 : 24);
+    // 缩到最小时允许看全大图，平时给手指留足位置。
+    this.minZoom = Math.min(1, Math.max(16, fit) / base);
+    this.maxZoom = Math.max(1, 58 / base);
+    this.zoom = clamp(this.zoom, this.minZoom, this.maxZoom);
+    this.cell = Math.min(58, Math.floor(base * this.zoom + 1e-6));
     const w = c.w * this.cell + 12;
     const h = c.h * this.cell + 12;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
-    this.ui.scrolls(w > this.aw + 1 || h > this.ah + 1);
+    this.ui.scrolls(w > this.aw + 1 || h > this.ah + 1, anchor);
+    this.syncPads();
     this.cache.clear();
     this.dirty = true;
   }
@@ -133,7 +143,7 @@ export class MinesGame {
     }
     if (id === 'hint') this.hint();
     if (id === 'in' || id === 'out') {
-      this.zoom = clamp(this.zoom * (id === 'in' ? 1.2 : 1 / 1.2), 0.7, 2);
+      this.zoom = clamp(this.zoom * (id === 'in' ? 1.2 : 1 / 1.2), this.minZoom, this.maxZoom);
       this.fitCells();
     }
   }
@@ -141,6 +151,8 @@ export class MinesGame {
   syncPads() {
     const flag = this.tool === 'flag';
     this.ui.pad('tool', { label: flag ? '放鱼干' : '翻开', icon: flag ? 'fish' : 'open', on: flag });
+    this.ui.pad('in', { off: this.zoom >= this.maxZoom });
+    this.ui.pad('out', { off: this.zoom <= this.minZoom });
     const left = HINTS - this.core.hints;
     this.ui.pad('hint', { label: `闻一闻 ${left}`, off: left <= 0 });
   }
@@ -169,20 +181,23 @@ export class MinesGame {
 
   bindTouch() {
     const at = (e) => {
-      const r = this.canvas.getBoundingClientRect();
-      const x = Math.floor((e.clientX - r.left - 6) / this.cell);
-      const y = Math.floor((e.clientY - r.top - 6) / this.cell);
+      const [px, py] = canvasPoint(this.canvas, e, this.core.w * this.cell + 12, this.core.h * this.cell + 12);
+      const x = Math.floor((px - 6) / this.cell);
+      const y = Math.floor((py - 6) / this.cell);
       return x < 0 || y < 0 || x >= this.core.w || y >= this.core.h ? -1 : y * this.core.w + x;
     };
     let p = null;
     const drop = () => {
       if (p) clearTimeout(p.timer);
       p = null;
+      this.press = -1;
+      this.dirty = true;
     };
+    this.cancelTouch = drop;
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', (e) => {
       drop();
-      if (!this.ui.running()) return;
+      if (!this.ui.running() || e.isPrimary === false) return;
       const i = at(e);
       if (i < 0) return;
       this.cur = -1;
@@ -191,10 +206,11 @@ export class MinesGame {
         return;
       }
       if (e.button) return;
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
       p = { i, x: e.clientX, y: e.clientY, id: e.pointerId };
       // 长按做另一件事：平时是放鱼干，切到放鱼干时是翻开
       p.timer = setTimeout(() => {
-        p = null;
+        drop();
         if (!this.ui.running() || this.core.open[i]) return;
         if (this.tool === 'open') this.flag(i);
         else this.tap(i, false);
@@ -204,21 +220,18 @@ export class MinesGame {
       this.dirty = true;
     });
     this.canvas.addEventListener('pointermove', (e) => {
-      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) drop();
+      if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 9) drop();
     });
     this.canvas.addEventListener('pointerup', (e) => {
-      this.press = -1;
-      this.dirty = true;
       if (!p || p.id !== e.pointerId) return;
-      const { i } = p;
+      const { i, x, y } = p;
       drop();
-      if (this.ui.running()) this.tap(i, this.tool === 'flag');
+      if (this.ui.running() && at(e) === i && Math.hypot(e.clientX - x, e.clientY - y) <= 9) {
+        this.tap(i, this.tool === 'flag');
+      }
     });
-    this.canvas.addEventListener('pointercancel', () => {
-      this.press = -1;
-      this.dirty = true;
-      drop();
-    });
+    this.canvas.addEventListener('pointercancel', drop);
+    this.canvas.addEventListener('lostpointercapture', drop);
   }
 
   tap(i, flagging) {
@@ -257,6 +270,7 @@ export class MinesGame {
     const i = c.hint();
     if (i < 0) return;
     const [x, y] = this.mid(i);
+    this.ui.reveal(x - this.cell / 2, y - this.cell / 2, this.cell);
     this.fx.burst(x, y, '#FFD670', 12, 130);
     this.opened(i, [...c.open.keys()].filter((j) => c.open[j] && !before[j]));
     this.syncPads();

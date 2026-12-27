@@ -1,6 +1,7 @@
 // 首页和三个游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
 import { play, toggleMute, muted } from './audio.js';
 import { store } from './store.js';
+import { scrollAnchor, scrollOffset } from './touch.js';
 import { clock } from './util.js';
 import { drawPoster, drawThumb, moodURL, renderBook } from './home.js';
 import { BlocksGame } from './blocks.js';
@@ -78,11 +79,24 @@ const ui = {
     if (!b) return;
     if (label) b.querySelector('span').textContent = label;
     if (ic) b.querySelector('svg').outerHTML = icon(ic);
-    if (on !== undefined) b.classList.toggle('on', on);
+    if (on !== undefined) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
     if (off !== undefined) b.disabled = off;
   },
-  scrolls(on) {
-    $('stage').classList.toggle('scrolls', on);
+  boardCenter() {
+    const st = $('stage');
+    return [
+      scrollAnchor(st.scrollWidth, st.clientWidth, st.scrollLeft),
+      scrollAnchor(st.scrollHeight, st.clientHeight, st.scrollTop),
+    ];
+  },
+  scrolls(on, anchor) {
+    const st = $('stage');
+    st.classList.toggle('scrolls', on);
+    st.scrollLeft = on && anchor ? scrollOffset(st.scrollWidth, st.clientWidth, anchor[0]) : 0;
+    st.scrollTop = on && anchor ? scrollOffset(st.scrollHeight, st.clientHeight, anchor[1]) : 0;
   },
   // 键盘光标走到看不见的地方时，把它滑进来
   reveal(x, y, s) {
@@ -116,6 +130,8 @@ const ui = {
 };
 
 function sheet(html, acts, cls = '') {
+  resetInput();
+  $('pads').inert = true;
   const el = $('panel').firstElementChild;
   el.className = `sheet ${cls}`;
   el.innerHTML = `${html}<div class="acts">${acts.map((a, i) => (a.href ? `<a href="${a.href}">${a.label}</a>` : `<button type="button" data-act="${i}" class="${a.go ? 'go' : ''} ${a.mode ? 'mode' : ''}">${a.html || esc(a.label)}</button>`)).join('')}</div>`;
@@ -155,7 +171,7 @@ function begin(fn) {
   state = 'play';
   fn();
   layout();
-  last = 0;
+  startLoop();
   $('stage').firstElementChild?.focus({ preventScroll: true });
 }
 
@@ -174,13 +190,14 @@ function pause() {
 function uncover() {
   $('panel').hidden = true;
   $('game').classList.remove('covered');
+  $('pads').inert = false;
   $('pauseBtn').disabled = false;
 }
 
 function resume() {
   state = 'play';
   uncover();
-  last = 0;
+  startLoop();
 }
 
 function layout() {
@@ -189,11 +206,19 @@ function layout() {
   // 边框 3 加影子 5
   const w = (st.clientWidth || innerWidth - 20) - 12;
   const h = (st.clientHeight || innerHeight - 200) - 12;
-  game.layout(Math.max(200, w), Math.max(200, h), Math.min(window.devicePixelRatio || 1, 2));
+  game.layout(Math.max(100, w), Math.max(100, h), Math.min(window.devicePixelRatio || 1, 2));
+  if (state !== 'play') game.draw();
+}
+
+// 菜单、暂停和结算界面只需要一张静止的底图。
+function startLoop() {
+  cancelAnimationFrame(raf);
+  last = 0;
+  raf = requestAnimationFrame(loop);
 }
 
 function loop(now) {
-  if (!game) return;
+  if (!game || state !== 'play') return;
   raf = requestAnimationFrame(loop);
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
   last = now;
@@ -202,6 +227,7 @@ function loop(now) {
 
 function leave() {
   cancelAnimationFrame(raf);
+  resetInput();
   if (game && (state === 'play' || state === 'pause')) game.keep();
   game = null;
   $('stage').innerHTML = '';
@@ -224,6 +250,7 @@ function open(next) {
   canvas.setAttribute('aria-label', `${G.name}的画面`);
   $('stage').append(canvas);
   $('stage').className = id === 'mines' ? 'pan' : '';
+  state = 'menu';
   game = new G.make({ canvas, ui });
   ui.hud(game.hud());
   ui.pads(game.pads);
@@ -231,8 +258,6 @@ function open(next) {
   game.refresh();
   layout();
   menu();
-  last = 0;
-  raf = requestAnimationFrame(loop);
 }
 
 function home() {
@@ -249,8 +274,8 @@ function home() {
 }
 
 function route() {
-  const h = location.hash.slice(1);
-  if (GAMES[h]) {
+  const h = location.hash.slice(1) || document.body.dataset.start;
+  if (Object.prototype.hasOwnProperty.call(GAMES, h)) {
     if (h !== id) open(h);
   } else home();
 }
@@ -287,17 +312,29 @@ const downPads = new Map();
 pads.addEventListener('pointerdown', (e) => {
   const b = padOf(e);
   if (!b || b.disabled || state !== 'play') return;
+  if (e.button !== 0) return;
   e.preventDefault();
-  downPads.set(e.pointerId, b.dataset.pad);
+  try { b.setPointerCapture(e.pointerId); } catch (_) {}
+  b.classList.add('pressed');
+  downPads.set(e.pointerId, b);
   game.act(b.dataset.pad, true);
 });
-for (const ev of ['pointerup', 'pointercancel']) {
-  window.addEventListener(ev, (e) => {
-    const p = downPads.get(e.pointerId);
-    if (p === undefined) return;
-    downPads.delete(e.pointerId);
-    game?.act(p, false);
-  });
+function releasePad(pointerId) {
+  const b = downPads.get(pointerId);
+  if (!b) return;
+  downPads.delete(pointerId);
+  if ([...downPads.values()].includes(b)) return;
+  b.classList.remove('pressed');
+  game?.act(b.dataset.pad, false);
+}
+
+function resetInput() {
+  for (const id of downPads.keys()) releasePad(id);
+  game?.cancelTouch?.();
+}
+
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  window.addEventListener(ev, (e) => releasePad(e.pointerId));
 }
 // 用键盘按到这些按钮时没有 pointer 事件
 pads.addEventListener('click', (e) => {
@@ -330,14 +367,28 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 window.addEventListener('pagehide', () => {
-  if (game && state !== 'menu' && state !== 'end') game.keep();
+  pause();
+  if (game && state === 'play') game.keep();
 });
 
 let sized = 0;
 const onSize = () => {
   cancelAnimationFrame(sized);
-  sized = requestAnimationFrame(() => (game ? layout() : drawPoster($('poster'))));
+  sized = requestAnimationFrame(() => {
+    if (!game) return drawPoster($('poster'));
+    resetInput();
+    layout();
+  });
 };
 window.addEventListener('resize', onSize);
+window.matchMedia('(orientation: landscape)').addEventListener?.('change', pause);
+window.screen.orientation?.addEventListener?.('change', pause);
+window.addEventListener('orientationchange', pause);
+if (window.ResizeObserver) {
+  // 手机地址栏收起和展开时，实际可用高度也会发生变化。
+  const observer = new ResizeObserver(() => { if (game) onSize(); });
+  observer.observe($('stage'));
+}
+if (location.protocol === 'file:') $('offline').hidden = true;
 window.addEventListener('hashchange', route);
 route();

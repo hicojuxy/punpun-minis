@@ -5,6 +5,7 @@ import { play, buzz } from './audio.js';
 import { store } from './store.js';
 import { earn } from './stickers.js';
 import { clock } from './util.js';
+import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
 
 const CELL = 30;
@@ -39,7 +40,7 @@ export class BlocksGame {
       modes: Object.entries(MODES).map(([id, m]) => ({ id, ...m, best: id === 'sprint' ? store.best('blocks.sprint') && clock(store.best('blocks.sprint'), true) : store.best(`blocks.${id}`) })),
       resume: saved && { label: `接着上次（${MODES[saved.mode].name}，${saved.score} 分）`, go: () => this.start(saved.mode, saved) },
       help: [
-        ['手机', '左右拖动挪位置，点一下转身，往下甩直接落地，往上划换猫。下面也有按钮。'],
+        ['手机', '轻点转身，左右拖动挪位置，下甩落地，上划换猫。按住方向键可以连续移动。'],
         ['键盘', '← → 挪动，↑ 或 X 转身，Z 反着转，↓ 快落，空格直接落地，C 换猫，V 坐扁，P 暂停。'],
         ['坐扁', '每消 8 行攒一次，最多攒 2 次。胖胖一屁股坐下来，压没最底下两行。'],
       ],
@@ -68,11 +69,13 @@ export class BlocksGame {
     this.ending = 0;
     this.release();
     this.counted = this.core.lines;
+    this.padFlags = null;
     this.ui.hud(this.hud());
     this.refresh();
   }
 
   release() {
+    this.cancelTouch?.();
     this.held.dir = 0;
     this.core.soft = false;
   }
@@ -137,12 +140,10 @@ export class BlocksGame {
 
   bindTouch() {
     let p = null;
-    const pos = (e) => {
-      const r = this.canvas.getBoundingClientRect();
-      return [(e.clientX - r.left) / this.css, (e.clientY - r.top) / this.css];
-    };
+    this.cancelTouch = () => { p = null; };
+    const pos = (e) => canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.ui.running() || p) return;
+      if (!this.ui.running() || p || e.button !== 0) return;
       const [x, y] = pos(e);
       p = { id: e.pointerId, x, y, sx: x, sy: y, t: performance.now(), moved: false, used: false };
       try {
@@ -174,7 +175,7 @@ export class BlocksGame {
       if (!p || p.id !== e.pointerId) return;
       const q = p;
       p = null;
-      if (q.used || e.type === 'pointercancel' || !this.ui.running()) return;
+      if (q.used || e.type !== 'pointerup' || !this.ui.running()) return;
       const [x, y] = pos(e);
       const ms = performance.now() - q.t;
       if (y - q.sy > CELL * 1.6 && ms < 260 && Math.abs(x - q.sx) < y - q.sy) this.core.hardDrop();
@@ -186,6 +187,7 @@ export class BlocksGame {
     };
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', end);
+    this.canvas.addEventListener('lostpointercapture', end);
   }
 
   // ---------- 每一帧 ----------
@@ -284,6 +286,13 @@ export class BlocksGame {
 
   refresh() {
     const c = this.core;
+    // 能力状态变化时才更新实体按键。
+    const flags = [c.canHold, c.skill, MODES[c.mode].skill].join('/');
+    if (flags !== this.padFlags) {
+      this.padFlags = flags;
+      this.ui.pad('hold', { off: !c.canHold });
+      this.ui.pad('squash', { off: !c.skill, label: c.skill ? '坐扁 ×' + c.skill : '坐扁' });
+    }
     this.ui.set('score', c.score);
     this.ui.set('level', c.level);
     this.ui.set('lines', c.mode === 'sprint' ? `${Math.min(c.lines, 40)}/40` : c.lines);

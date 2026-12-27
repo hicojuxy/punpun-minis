@@ -31,7 +31,7 @@ const oval = (g, x, y, a, b, rot = 0) => {
 
 // 毛色。punpun 是胖胖本尊，其余是他的朋友
 export const COATS = {
-  punpun: { bg: '#F3B474', dark: '#D98F47', rim: '#4A2A12', eye: '#DC9A38', face: '#FFFDF9' },
+  punpun: { bg: '#E9C69D', dark: '#C69970', rim: '#523722', eye: '#DC9A38', face: '#FFFDF9' },
   milk: { bg: '#FFFDF6', dark: '#E3D6BE', rim: '#5A4A3A', eye: '#5B9BC4' },
   blue: { bg: '#9DB8D2', dark: '#6F8FAE', rim: '#2C4056', eye: '#E3A23C' },
   cocoa: { bg: '#B98A62', dark: '#8A5F3C', rim: '#3E2616', eye: '#8FC1D8' },

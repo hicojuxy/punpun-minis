@@ -2,6 +2,10 @@
 :root {
   color-scheme: light;
   --paper: #f4f1e8;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --card: #fffdf7;
   --ink: #1e2a24;
   --soft: #5a6256;
@@ -43,6 +47,7 @@ h1, h2 {
 ul { list-style: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
+a, button, summary { touch-action: manipulation; }
 img, canvas { display: block; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--brick); outline-offset: 2px; }
@@ -68,7 +73,7 @@ img, canvas { display: block; }
   box-shadow: 2px 2px 0 var(--ink);
 }
 
-.square:active, .sheet button:active, #pads button:active {
+.square:active, .sheet button:active, #pads button:active, #pads button.pressed {
   transform: translate(2px, 2px);
   box-shadow: 0 0 0 var(--ink);
 }
@@ -108,7 +113,7 @@ svg.i {
   position: relative;
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0 max(18px, env(safe-area-inset-left, 0px));
+  padding: 0 max(18px, var(--safe-right)) 0 max(18px, var(--safe-left));
 }
 
 .poster-top {
@@ -125,7 +130,7 @@ svg.i {
 .games, .book, .star {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0 18px;
+  padding: 0 max(18px, var(--safe-right)) 0 max(18px, var(--safe-left));
 }
 
 .games {
@@ -154,7 +159,11 @@ svg.i {
 .games p { margin-top: 5px; font-size: 15px; color: var(--soft); }
 .games strong { display: block; margin-top: 8px; font-size: 14px; color: var(--brick); }
 
-.book { margin-top: 44px; }
+.copies { display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; margin: 16px auto 0; }
+.copies:has(a:only-child[hidden]) { display: none; }
+.copies a { display: inline-flex; gap: 6px; min-height: 44px; align-items: center; font-size: 15px; font-weight: 700; color: var(--forest); text-underline-offset: 4px; }
+.copies svg.i { width: 19px; height: 19px; }
+.book { margin-top: 24px; }
 .book-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
 .book h2 { font-size: 26px; }
 .book-head p { color: var(--soft); }
@@ -243,7 +252,8 @@ body.playing {
   flex-direction: column;
   gap: 8px;
   height: 100%;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  height: 100dvh;
+  padding: calc(8px + var(--safe-top)) max(10px, var(--safe-right)) calc(10px + var(--safe-bottom)) max(10px, var(--safe-left));
 }
 
 .bar, #hud, #pads {
@@ -303,6 +313,8 @@ body.playing {
 #stage.scrolls canvas { flex: none; margin: auto; box-shadow: none; touch-action: pan-x pan-y; }
 
 #pads { display: flex; gap: 7px; }
+#pads:empty { display: none; }
+#game.covered #pads { pointer-events: none; }
 
 #pads button {
   flex: 1;
@@ -317,7 +329,7 @@ body.playing {
   border: 2px solid var(--ink);
   border-radius: 12px;
   box-shadow: 2px 3px 0 var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
@@ -334,12 +346,15 @@ body.playing {
   inset: 0;
   z-index: 5;
   display: flex;
-  padding: calc(66px + env(safe-area-inset-top, 0px)) 16px 20px;
+  padding: calc(66px + var(--safe-top)) max(16px, var(--safe-right)) calc(20px + var(--safe-bottom)) max(16px, var(--safe-left));
+  overscroll-behavior: contain;
   overflow-y: auto;
   background: rgba(30, 42, 36, .55);
 }
 
 .sheet {
+  height: fit-content;
+  flex-shrink: 0;
   width: 100%;
   max-width: 440px;
   margin: auto;
@@ -396,22 +411,111 @@ body.playing {
 .sheet .record { display: inline-block; margin-top: 7px; padding: 3px 14px; background: #ffd166; border: 2px solid var(--ink); border-radius: 99px; font-weight: 800; }
 .sheet .won { margin-top: 14px; padding: 10px 14px; background: #e3f3ea; border-radius: 11px; text-align: left; font-size: 15px; }
 
-/* 键盘玩家用不上下面那排按钮，把地方让给画面 */
-@media (hover: hover) and (pointer: fine) {
-  #game[data-id="blocks"] #pads { display: none; }
+/* 小屏把封面和三个入口放在一起，保留原画比例。 */
+@media (max-width: 600px) {
+  .poster { height: calc(clamp(194px, 31svh, 260px) + var(--safe-top)); }
+  .poster-top { padding-top: calc(12px + var(--safe-top)); }
+  .poster p { font-size: 16px; }
+  .games { gap: 12px; margin-top: -18px; }
+  .games a { border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); }
+  .games canvas { min-height: 96px; width: 37%; object-position: 55% center; }
+  .games div { align-self: center; padding: 10px 12px; }
+  .games h2 { font-size: clamp(18px, 5.4vw, 21px); }
+  .games p { line-height: 1.4; }
+  .games strong { margin-top: 4px; }
+  .book { margin-top: 16px; }
+  .book h2 { font-size: 22px; }
+  .book-head { justify-content: space-between; }
+  #book li { gap: 7px; }
+  .sheet { padding: 16px; }
+  .sheet h2 { font-size: 24px; }
+  .sheet .lead { font-size: 15px; }
+  .sheet button.mode { padding: 8px 11px; }
+  .sheet .acts { margin-top: 12px; gap: 9px; }
+  .sheet details { margin-top: 12px; }
+  #hud div { padding: 3px 2px 4px; }
+  #hud dd { font-size: clamp(16px, 4.7vw, 19px); }
+  .bar h1 { font-size: clamp(17px, 5vw, 20px); }
+  #game { gap: 7px; }
+}
+@media (max-width: 355px) {
+  .games, .book, .star { padding-inline: 12px; }
+  .games canvas { min-height: 88px; width: 34%; }
+  #book .seal { width: 42px; height: 42px; }
+  #book .seal img { width: 32px; height: 32px; }
+  #book b { font-size: 14px; }
+  .bar { gap: 6px; }
+  #hud svg { width: 18px; margin: 0; }
 }
 
-/* 横着拿的手机：信息放左边，按钮放右边 */
+/* 两排拇指键，单独隔开落地和转身，避免一排七个小按钮。 */
+@media (max-width: 600px) {
+  #game[data-id="blocks"] #pads {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "left right turn drop" "soft hold squash drop";
+    gap: 7px;
+  }
+  #pads [data-pad="left"] { grid-area: left; }
+  #pads [data-pad="right"] { grid-area: right; }
+  #pads [data-pad="turn"] { grid-area: turn; background: #b8e3d3; }
+  #pads [data-pad="drop"] { grid-area: drop; }
+  #pads [data-pad="soft"] { grid-area: soft; }
+  #pads [data-pad="hold"] { grid-area: hold; }
+  #pads [data-pad="squash"] { grid-area: squash; }
+  #pads button { min-height: 48px; padding: 3px 0; }
+  #pads button svg { width: 21px; height: 21px; }
+  #pads [data-pad="drop"] svg { width: 28px; height: 28px; }
+}
+@media (max-height: 670px) and (orientation: portrait) {
+  #game { gap: 6px; padding-block: calc(4px + var(--safe-top)) calc(7px + var(--safe-bottom)); }
+  #pads button { min-height: 44px; padding: 2px 0; }
+  #panel { padding-top: calc(56px + var(--safe-top)); }
+}
+
+/* 横屏的两侧留给刘海、信息栏和双手控制区。 */
 @media (max-height: 520px) and (orientation: landscape) {
-  #game { display: grid; grid-template: auto auto 1fr / 150px minmax(0, 1fr) auto; column-gap: 12px; }
-  .bar { grid-area: 1 / 1; flex-wrap: wrap; }
+  #game { display: grid; grid-template: auto auto minmax(0, 1fr) / 146px minmax(0, 1fr) auto; column-gap: 8px; }
+  .bar { grid-area: 1 / 1; flex-wrap: wrap; gap: 7px; }
   .bar h1 { order: -1; flex: 1 0 100%; font-size: 17px; }
-  #hud { grid-area: 2 / 1; flex-direction: column; }
-  #hud div + div { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .18); }
+  #hud { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr 1fr; }
+  #hud div { padding: 4px 1px; }
+  #hud div:nth-child(odd) { border-left: 0; }
+  #hud div:nth-child(n+3) { border-top: 1px solid #fff3; }
+  #hud div:last-child:nth-child(odd) { grid-column: 1/-1; }
+  #hud dd { font-size: 16px; }
+  #hud svg { width: 18px; margin: 0; }
   #stage { grid-area: 1 / 2 / 4 / 3; height: 100%; }
-  #pads { grid-area: 1 / 3 / 4 / 4; display: grid; grid-template-columns: repeat(2, 62px); align-content: center; width: auto; }
-  #pads:empty { display: none; }
-  #panel { padding: 14px 16px 18px 176px; }
+  #game[data-id="blocks"] #pads, #game[data-id="mines"] #pads {
+    grid-area: 1 / 3 / 4 / 4; display: grid;
+    grid-template-columns: repeat(2, clamp(56px, 9vw, 78px));
+    grid-template-areas: none; align-content: center; width: auto;
+  }
+  #pads button[data-pad] { grid-area: auto; min-height: clamp(44px, 14dvh, 59px); padding: 2px; }
+  #pads button[data-pad="drop"] { grid-row: 4 / 5; grid-column: 1 / -1; }
+  #pads [data-pad="drop"] svg { width: 21px; height: 21px; }
+  #game[data-id="mines"] #pads { grid-template-columns: minmax(74px, 11vw); }
+  #panel { padding: calc(10px + var(--safe-top)) max(16px, var(--safe-right)) calc(16px + var(--safe-bottom)) calc(174px + var(--safe-left)); }
+  .sheet { padding: 12px 14px; }
+  .sheet h2 { font-size: 22px; }
+  .sheet .lead { font-size: 14px; }
+  .sheet:not(.done) .acts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .sheet .mode { flex-wrap: wrap; gap: 4px; }
+  .sheet button.mode { padding: 7px 10px; }
+  .sheet .mode b { font-size: 16px; }
+  .sheet .mode span { flex-basis: 120px; }
+  .sheet .mode em br { display: none; }
+  .sheet .go { grid-column: 1 / -1; }
+  .sheet details { margin-top: 10px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  #game[data-id="blocks"] #pads { display: none; }
+}
+@media (any-pointer: coarse) and (min-width: 761px) {
+  #game[data-id="blocks"] #pads { display: flex; }
+}
+@media (any-pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  #game[data-id="blocks"] #pads { display: grid; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

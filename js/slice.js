@@ -5,6 +5,7 @@ import { play, buzz } from './audio.js';
 import { store } from './store.js';
 import { earn } from './stickers.js';
 import { clamp } from './util.js';
+import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
 
 const TRAIL = 0.13;
@@ -89,36 +90,39 @@ export class SliceGame {
   act() {}
 
   bindTouch() {
-    const pos = (e) => {
-      const r = this.canvas.getBoundingClientRect();
-      return [(e.clientX - r.left) / this.css, (e.clientY - r.top) / this.css];
-    };
+    this.cancelTouch = () => this.blades.clear();
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.ui.running()) return;
-      const [x, y] = pos(e);
+      if (!this.ui.running() || e.button !== 0) return;
+      const [x, y] = canvasPoint(this.canvas, e, this.w, H);
       this.blades.set(e.pointerId, [{ x, y, t: this.clock }]);
-      try {
-        this.canvas.setPointerCapture(e.pointerId);
-      } catch (_) {}
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
     });
-    this.canvas.addEventListener('pointermove', (e) => {
+    const stroke = (e) => {
       const b = this.blades.get(e.pointerId);
       if (!b || !this.ui.running()) return;
+      // 一批触点只量一次布局。快速划完松手可能没有中间的 pointermove。
+      const r = this.canvas.getBoundingClientRect();
       const steps = e.getCoalescedEvents?.() || [];
-      for (const s of steps.length ? steps : [e]) {
-        const [x, y] = pos(s);
+      const add = (sample) => {
+        const [x, y] = canvasPoint(this.canvas, sample, this.w, H, r);
         const last = b[b.length - 1];
-        const d = last ? Math.hypot(x - last.x, y - last.y) : 0;
-        if (last && d < 4) continue;
+        const d = Math.hypot(x - last.x, y - last.y);
+        if (d < 4) return;
         b.push({ x, y, t: this.clock });
-        if (!last) continue;
         if (d > 26) play('swish');
         this.core.cut(last.x, last.y, x, y);
-      }
-    });
+      };
+      for (const sample of steps) add(sample);
+      add(e);
+    };
     const end = (e) => this.blades.delete(e.pointerId);
-    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointermove', stroke);
+    this.canvas.addEventListener('pointerup', (e) => {
+      stroke(e);
+      end(e);
+    });
     this.canvas.addEventListener('pointercancel', end);
+    this.canvas.addEventListener('lostpointercapture', end);
   }
 
   frame(dt, running) {
