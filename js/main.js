@@ -1,0 +1,342 @@
+// 首页和三个游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
+import { play, toggleMute, muted } from './audio.js';
+import { store } from './store.js';
+import { clock } from './util.js';
+import { drawPoster, drawThumb, moodURL, renderBook } from './home.js';
+import { BlocksGame } from './blocks.js';
+import { SliceGame } from './slice.js';
+import { MinesGame } from './mines.js';
+
+const $ = (id) => document.getElementById(id);
+const GAMES = {
+  blocks: { name: '俄罗斯胖胖块', make: BlocksGame, line: '长条猫往下掉，排满一行就挪走。', best: () => store.best('blocks.classic') && `经典最高 ${store.best('blocks.classic')} 分` },
+  slice: { name: '胖胖切西瓜', make: SliceGame, line: '一刀切开飞起来的瓜，别碰到胖胖。', best: () => store.best('slice.classic') && `经典最高 ${store.best('slice.classic')} 分` },
+  mines: { name: '胖胖扫雷', make: MinesGame, line: '他们都在被窝里睡觉，小声一点。', best: () => store.best('mines.small') && `小窝最快 ${clock(store.best('mines.small'), true)}` },
+};
+
+const P = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  sound: '<path d="M4 10v4h4l5 4V6L8 10zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/>',
+  mute: '<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4"/>',
+  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  drop: '<path d="M12 3v11M6 9l6 6 6-6M5 20h14"/>',
+  turn: '<path d="M19 12a7 7 0 11-2.2-5.1M19 3v5h-5"/>',
+  swap: '<path d="M4 9h14M14 5l4 4-4 4M20 15H6M10 11l-4 4 4 4"/>',
+  sit: '<path d="M4 20h16M6 16c0-5 2-9 6-9s6 4 6 9zM9 4v2M15 4v2"/>',
+  open: '<path d="M4 8c5-3 11 3 16 0v10c-5 3-11-3-16 0zM15 8.6V3l5 2"/>',
+  fish: '<path d="M15 12c-2 4-9 5-12 0 3-5 10-4 12 0zM15 12l5-4v8zM7 11.5h.01"/>',
+  nose: '<path d="M8 8c2-1.5 6-1.5 8 0 0 3-2 4.5-4 4.5S8 11 8 8zM12 12.5V15M7 15c1 3 4 3 5 0 1 3 4 3 5 0"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  heart: '<path d="M12 20C5 15 3 11.5 4.5 8 6 5 10 5 12 8.5 14 5 18 5 19.5 8 21 11.5 19 15 12 20z"/>',
+};
+const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+let id = null; // 现在是哪个游戏
+let game = null;
+let state = 'menu'; // menu 选玩法 | play 在玩 | pause 暂停 | end 结束
+let hudAt = {};
+let raf = 0;
+let last = 0;
+
+const calmQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+// 游戏通过它和页面打交道
+const ui = {
+  running: () => state === 'play',
+  get calm() {
+    return !!calmQuery?.matches;
+  },
+  hud(list) {
+    $('hud').innerHTML = list.map(([k, label]) => `<div><dt>${label}</dt><dd data-k="${k}"></dd></div>`).join('');
+    hudAt = {};
+  },
+  set(k, v) {
+    if (hudAt[k] === v) return;
+    const el = $('hud').querySelector(`[data-k="${k}"]`);
+    if (!el) return;
+    hudAt[k] = v;
+    el.textContent = v;
+  },
+  hearts(k, n, of) {
+    if (hudAt[k] === n) return;
+    const el = $('hud').querySelector(`[data-k="${k}"]`);
+    if (!el) return;
+    hudAt[k] = n;
+    el.innerHTML = Array.from({ length: of }, (_, i) => icon('heart', i < n ? '' : 'lost')).join('');
+    el.setAttribute('aria-label', `${n} 颗`);
+  },
+  pads(list) {
+    $('pads').innerHTML = list.map((p) => `<button type="button" data-pad="${p.id}" class="${p.main ? 'main' : ''}">${icon(p.icon)}<span>${p.label}</span></button>`).join('');
+  },
+  pad(pid, { label, icon: ic, on, off }) {
+    const b = $('pads').querySelector(`[data-pad="${pid}"]`);
+    if (!b) return;
+    if (label) b.querySelector('span').textContent = label;
+    if (ic) b.querySelector('svg').outerHTML = icon(ic);
+    if (on !== undefined) b.classList.toggle('on', on);
+    if (off !== undefined) b.disabled = off;
+  },
+  scrolls(on) {
+    $('stage').classList.toggle('scrolls', on);
+  },
+  // 键盘光标走到看不见的地方时，把它滑进来
+  reveal(x, y, s) {
+    const st = $('stage');
+    if (!st.classList.contains('scrolls')) return;
+    if (x < st.scrollLeft + s) st.scrollLeft = x - s;
+    if (x + s * 2 > st.scrollLeft + st.clientWidth) st.scrollLeft = x + s * 2 - st.clientWidth;
+    if (y < st.scrollTop + s) st.scrollTop = y - s;
+    if (y + s * 2 > st.scrollTop + st.clientHeight) st.scrollTop = y + s * 2 - st.clientHeight;
+  },
+  say(t) {
+    $('live').textContent = t;
+  },
+  result(r) {
+    state = 'end';
+    if (r.stickers.length) play('sticker');
+    sheet(
+      `<img class="face" alt="" src="${moodURL(r.win || r.record ? 'happy' : id === 'mines' ? 'angry' : 'open')}">
+       <h2 id="sheetTitle">${esc(r.title)}</h2>
+       ${r.record ? '<p class="record">新纪录</p>' : ''}
+       <dl class="rows">${r.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
+       ${r.stickers.length ? `<p class="won">拿到贴纸：<b>${r.stickers.map((s) => esc(s.name)).join('、')}</b></p>` : ''}`,
+      [
+        { label: '再来一局', go: true, fn: () => begin(r.again) },
+        { label: '换个玩法', fn: menu },
+        { label: '回到首页', href: '#home' },
+      ],
+      'done',
+    );
+  },
+};
+
+function sheet(html, acts, cls = '') {
+  const el = $('panel').firstElementChild;
+  el.className = `sheet ${cls}`;
+  el.innerHTML = `${html}<div class="acts">${acts.map((a, i) => (a.href ? `<a href="${a.href}">${a.label}</a>` : `<button type="button" data-act="${i}" class="${a.go ? 'go' : ''} ${a.mode ? 'mode' : ''}">${a.html || esc(a.label)}</button>`)).join('')}</div>`;
+  const tail = el.querySelector('details');
+  if (tail) el.append(tail);
+  el.querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => {
+      play('click');
+      acts[b.dataset.act].fn();
+    };
+  });
+  $('panel').hidden = false;
+  $('game').classList.add('covered');
+  $('pauseBtn').disabled = state !== 'pause';
+  $('panel').scrollTop = 0;
+  el.focus({ preventScroll: true });
+}
+
+const helpHTML = (list, open) => `<details ${open ? 'open' : ''}><summary>怎么玩</summary><dl>${list.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></details>`;
+
+function menu() {
+  state = 'menu';
+  const t = game.intro;
+  const acts = t.modes.map((m) => ({
+    mode: true,
+    html: `<span><b>${m.name}</b><small>${m.desc}</small></span>${m.best ? `<em>最好<br>${m.best}</em>` : ''}`,
+    fn: () => begin(() => game.start(m.id)),
+  }));
+  if (t.resume) acts.unshift({ label: t.resume.label, go: true, fn: () => begin(t.resume.go) });
+  const known = store.get(`seen.${id}`, false);
+  sheet(`<h2 id="sheetTitle">${t.title}</h2><p class="lead">${t.lead}</p>${helpHTML(t.help, !known)}`, acts);
+}
+
+function begin(fn) {
+  store.set(`seen.${id}`, true);
+  uncover();
+  state = 'play';
+  fn();
+  layout();
+  last = 0;
+  $('stage').firstElementChild?.focus({ preventScroll: true });
+}
+
+function pause() {
+  if (state !== 'play' || game.ending > 0) return;
+  state = 'pause';
+  game.pause();
+  sheet(`<h2 id="sheetTitle">先歇一会儿</h2>${helpHTML(game.intro.help, false)}`, [
+    { label: '接着玩', go: true, fn: resume },
+    { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core.mode)) },
+    { label: '换个玩法', fn: menu },
+    { label: '回到首页', href: '#home' },
+  ]);
+}
+
+function uncover() {
+  $('panel').hidden = true;
+  $('game').classList.remove('covered');
+  $('pauseBtn').disabled = false;
+}
+
+function resume() {
+  state = 'play';
+  uncover();
+  last = 0;
+}
+
+function layout() {
+  if (!game) return;
+  const st = $('stage');
+  // 边框 3 加影子 5
+  const w = (st.clientWidth || innerWidth - 20) - 12;
+  const h = (st.clientHeight || innerHeight - 200) - 12;
+  game.layout(Math.max(200, w), Math.max(200, h), Math.min(window.devicePixelRatio || 1, 2));
+}
+
+function loop(now) {
+  if (!game) return;
+  raf = requestAnimationFrame(loop);
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+  last = now;
+  game.frame(dt, state === 'play' && !(game.ending > 0));
+}
+
+function leave() {
+  cancelAnimationFrame(raf);
+  if (game && (state === 'play' || state === 'pause')) game.keep();
+  game = null;
+  $('stage').innerHTML = '';
+  $('panel').hidden = true;
+}
+
+function open(next) {
+  leave();
+  id = next;
+  const G = GAMES[id];
+  document.title = `${G.name} · 胖胖小游戏`;
+  document.body.classList.add('playing');
+  $('home').hidden = true;
+  $('game').hidden = false;
+  $('game').dataset.id = id;
+  $('gameName').textContent = G.name;
+  const canvas = document.createElement('canvas');
+  canvas.tabIndex = -1;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', `${G.name}的画面`);
+  $('stage').append(canvas);
+  $('stage').className = id === 'mines' ? 'pan' : '';
+  game = new G.make({ canvas, ui });
+  ui.hud(game.hud());
+  ui.pads(game.pads);
+  layout();
+  game.refresh();
+  menu();
+  last = 0;
+  raf = requestAnimationFrame(loop);
+}
+
+function home() {
+  leave();
+  id = null;
+  document.title = '胖胖小游戏';
+  document.body.classList.remove('playing');
+  $('game').hidden = true;
+  $('home').hidden = false;
+  $('games').innerHTML = Object.entries(GAMES).map(([k, G]) => `<a href="#${k}"><canvas aria-hidden="true"></canvas><div><h2>${G.name}</h2><p>${G.line}</p>${G.best() ? `<strong>${G.best()}</strong>` : ''}</div></a>`).join('');
+  $('games').querySelectorAll('canvas').forEach((c, i) => drawThumb(c, Object.keys(GAMES)[i]));
+  renderBook($('book'), $('bookCount'));
+  drawPoster($('poster'));
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  if (GAMES[h]) {
+    if (h !== id) open(h);
+  } else home();
+}
+
+function syncSound() {
+  document.querySelectorAll('.js-sound').forEach((b) => {
+    b.innerHTML = icon(muted ? 'mute' : 'sound');
+    b.setAttribute('aria-pressed', String(!muted));
+  });
+}
+
+// ---------- 接线 ----------
+$('back').innerHTML = icon('back');
+$('pauseBtn').innerHTML = icon('pause');
+$('pauseBtn').onclick = () => {
+  play('click');
+  if (state === 'pause') resume();
+  else pause();
+  $('pauseBtn').blur();
+};
+document.querySelectorAll('.js-sound').forEach((b) => {
+  b.onclick = () => {
+    toggleMute();
+    syncSound();
+    // 别把焦点留在这儿，不然空格会一直按到它
+    if (game) b.blur();
+  };
+});
+syncSound();
+
+const pads = $('pads');
+const padOf = (e) => e.target.closest?.('[data-pad]');
+const downPads = new Map();
+pads.addEventListener('pointerdown', (e) => {
+  const b = padOf(e);
+  if (!b || b.disabled || state !== 'play') return;
+  e.preventDefault();
+  downPads.set(e.pointerId, b.dataset.pad);
+  game.act(b.dataset.pad, true);
+});
+for (const ev of ['pointerup', 'pointercancel']) {
+  window.addEventListener(ev, (e) => {
+    const p = downPads.get(e.pointerId);
+    if (p === undefined) return;
+    downPads.delete(e.pointerId);
+    game?.act(p, false);
+  });
+}
+// 用键盘按到这些按钮时没有 pointer 事件
+pads.addEventListener('click', (e) => {
+  const b = padOf(e);
+  if (!b || e.detail !== 0 || state !== 'play') return;
+  game.act(b.dataset.pad, true);
+  game.act(b.dataset.pad, false);
+});
+pads.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('keydown', (e) => {
+  if (!game || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (e.repeat) return;
+    if (state === 'play') pause();
+    else if (state === 'pause') resume();
+    return;
+  }
+  if (state !== 'play') return;
+  // 焦点在按钮上时，空格和回车归按钮
+  if ((e.code === 'Space' || e.code === 'Enter') && e.target.closest?.('button,a')) return;
+  if (game.key(e.code, true, e.repeat)) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => {
+  if (game && state === 'play') game.key(e.code, false, false);
+});
+
+window.addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+window.addEventListener('pagehide', () => {
+  if (game && state !== 'menu' && state !== 'end') game.keep();
+});
+
+let sized = 0;
+const onSize = () => {
+  cancelAnimationFrame(sized);
+  sized = requestAnimationFrame(() => (game ? layout() : drawPoster($('poster'))));
+};
+window.addEventListener('resize', onSize);
+window.addEventListener('hashchange', route);
+route();

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>胖胖小游戏</title>
+  <meta name="claude:search" content="三款以橘白猫胖胖为主角的网页小游戏合集：俄罗斯胖胖块（下落方块，方块是长条猫）、胖胖切西瓜（划屏切水果，别碰到猫）、胖胖扫雷（被窝里藏着睡觉的猫）。手机和电脑都能玩，奶油纸感画风，带计时、最高分和一本贴纸册。" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f1e8" />
+  <meta name="description" content="俄罗斯胖胖块、胖胖切西瓜、胖胖扫雷。主角是真猫胖胖，手机和电脑都能玩。" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main id="home">
+    <header class="poster">
+      <canvas id="poster" aria-hidden="true"></canvas>
+      <div class="poster-top">
+        <h1>胖胖小游戏</h1>
+        <button type="button" class="square js-sound" aria-label="声音"></button>
+      </div>
+      <p>想歇一会儿，就来玩一局。</p>
+    </header>
+
+    <nav class="games" id="games" aria-label="选一个游戏"></nav>
+
+    <section class="book">
+      <div class="book-head">
+        <h2>贴纸册</h2>
+        <p id="bookCount"></p>
+      </div>
+      <ul id="book"></ul>
+    </section>
+
+    <footer class="star">
+      <img src="./assets/punpun-real.jpg" width="640" height="480" alt="趴在碎花被子上的橘白英短胖胖" loading="lazy" />
+      <p><strong>领衔主演：胖胖</strong>橘白英短，真猫。最高分、贴纸和没玩完的局都存在你这台设备的浏览器里。</p>
+    </footer>
+  </main>
+
+  <main id="game" hidden>
+    <header class="bar">
+      <a class="square" id="back" href="#home" aria-label="回到首页"></a>
+      <h1 id="gameName"></h1>
+      <button type="button" class="square js-sound" aria-label="声音"></button>
+      <button type="button" class="square" id="pauseBtn" aria-label="暂停"></button>
+    </header>
+    <dl id="hud"></dl>
+    <div id="stage"></div>
+    <div id="pads"></div>
+    <div id="panel" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1"></div>
+    </div>
+    <p id="live" class="quiet" aria-live="polite"></p>
+  </main>
+
+  <noscript>这几个小游戏需要打开浏览器的 JavaScript 才能玩。</noscript>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
