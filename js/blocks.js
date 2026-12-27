@@ -3,6 +3,7 @@ import { Blocks, MODES, COLS, ROWS, HIDDEN, SKILL_MAX, cellsOf, linksOf } from '
 import { INK, KIND_COAT, COATS, drawBlockFace, drawBody, drawHead, drawLoaf, rr, sprite, text } from './art.js';
 import { play, buzz } from './audio.js';
 import { store } from './store.js';
+import { isDark } from './theme.js';
 import { earn } from './stickers.js';
 import { clock } from './util.js';
 import { canvasPoint } from './touch.js';
@@ -340,12 +341,14 @@ export class BlocksGame {
   }
 
   paintBg() {
+    const dark = isDark();
+    const edge = dark ? '#090e0c' : INK;
     this.bg = sprite(VIEW_W, VIEW_H, this.k, (g) => {
       g.translate(-VIEW_W / 2, -VIEW_H / 2);
-      g.fillStyle = '#D9B083';
+      g.fillStyle = dark ? '#2a221b' : '#D9B083';
       g.fillRect(0, 0, VIEW_W, VIEW_H);
       // 纸箱的瓦楞纹
-      g.strokeStyle = 'rgba(120,76,36,.16)';
+      g.strokeStyle = dark ? 'rgba(8,6,4,.32)' : 'rgba(120,76,36,.16)';
       g.lineWidth = 2;
       for (let y = 6; y < VIEW_H; y += 9) {
         g.beginPath();
@@ -354,15 +357,15 @@ export class BlocksGame {
         g.stroke();
       }
       rr(g, BX - 4, BY - 4, COLS * CELL + 8, (ROWS - HIDDEN) * CELL + 8, 9);
-      g.fillStyle = INK;
+      g.fillStyle = edge;
       g.fill();
       rr(g, BX - 1, BY - 1, COLS * CELL + 2, (ROWS - HIDDEN) * CELL + 2, 6);
       const lit = g.createLinearGradient(0, 0, 200, VIEW_H);
-      lit.addColorStop(0, '#FFFBF0');
-      lit.addColorStop(1, '#F0E2C6');
+      lit.addColorStop(0, dark ? '#18201d' : '#FFFBF0');
+      lit.addColorStop(1, dark ? '#131917' : '#F0E2C6');
       g.fillStyle = lit;
       g.fill();
-      g.strokeStyle = 'rgba(30,42,36,.07)';
+      g.strokeStyle = dark ? 'rgba(230,223,210,.065)' : 'rgba(30,42,36,.07)';
       g.lineWidth = 1;
       g.beginPath();
       for (let x = 1; x < COLS; x++) {
@@ -376,12 +379,12 @@ export class BlocksGame {
       g.stroke();
       for (const [y, h, label] of [[BY - 4, 98, '换猫'], [112, 218, '接下来'], [338, 112, '坐扁']]) {
         rr(g, SIDE - 2, y, 94, h, 11);
-        g.fillStyle = '#FFFDF7';
+        g.fillStyle = dark ? '#1f2924' : '#FFFDF7';
         g.fill();
-        g.strokeStyle = INK;
+        g.strokeStyle = edge;
         g.lineWidth = 2.4;
         g.stroke();
-        text(g, label, SIDE + 45, y + 15, 13, '#5f675b');
+        text(g, label, SIDE + 45, y + 15, 13, dark ? '#9aa59b' : '#5f675b');
       }
     });
   }
@@ -410,8 +413,10 @@ export class BlocksGame {
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
 
     // 右边：换猫、接下来、坐扁
+    const dark = isDark();
+    const mutedCol = dark ? '#8f9b91' : '#6d7468';
     if (c.hold) this.mini(g, c.hold, SIDE + 45, 66, 19, !c.canHold);
-    else text(g, '空着', SIDE + 45, 66, 14, '#6d7468', { weight: 600 });
+    else text(g, '空着', SIDE + 45, 66, 14, mutedCol, { weight: 600 });
     c.next(3).forEach((k, i) => this.mini(g, k, SIDE + 45, 160 + i * 66, i ? 17 : 21));
     if (MODES[c.mode].skill) {
       for (let i = 0; i < SKILL_MAX; i++) {
@@ -422,7 +427,7 @@ export class BlocksGame {
         g.restore();
       }
       rr(g, SIDE + 9, 420, 72, 11, 6);
-      g.fillStyle = '#EBE4D4';
+      g.fillStyle = dark ? '#2d3833' : '#EBE4D4';
       g.fill();
       if (c.skillAt) {
         rr(g, SIDE + 9, 420, 9 * c.skillAt, 11, 6);
@@ -430,10 +435,10 @@ export class BlocksGame {
         g.fill();
       }
       rr(g, SIDE + 9, 420, 72, 11, 6);
-      g.strokeStyle = INK;
+      g.strokeStyle = dark ? '#090e0c' : INK;
       g.lineWidth = 1.6;
       g.stroke();
-    } else text(g, '冲刺不能用', SIDE + 45, 396, 13, '#6d7468', { weight: 600 });
+    } else text(g, '冲刺不能用', SIDE + 45, 396, 13, mutedCol, { weight: 600 });
     // 蹲在角落看你玩的胖胖
     const danger = c.danger;
     const calm = this.ui.calm;
@@ -486,15 +491,15 @@ export class BlocksGame {
       const links = linksOf(cells);
       const gy = c.ghostY();
       g.fillStyle = COATS[KIND_COAT[a.k]].bg;
-      g.strokeStyle = COATS[KIND_COAT[a.k]].rim;
+      g.strokeStyle = dark ? 'rgba(235,230,220,.72)' : COATS[KIND_COAT[a.k]].rim;
       g.lineWidth = 1.6;
       for (const [x, y] of cells) {
         const px = BX + (a.x + x) * CELL;
         const py = BY + (gy + y - HIDDEN) * CELL;
         rr(g, px + 3, py + 3, CELL - 6, CELL - 6, 8);
-        g.globalAlpha = 0.24;
+        g.globalAlpha = dark ? 0.18 : 0.24;
         g.fill();
-        g.globalAlpha = 0.5;
+        g.globalAlpha = dark ? 0.55 : 0.5;
         g.stroke();
       }
       g.globalAlpha = 1;

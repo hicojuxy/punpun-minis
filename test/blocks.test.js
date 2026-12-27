@@ -152,11 +152,12 @@ test('坏存档当没有', () => {
   for (const bad of [null, 5, {}, { ...ok, mode: 'x' }, { ...ok, grid: [] }, { ...ok, score: 'a' }, { ...ok, queue: ['Q'] }, { ...ok, active: null }, { ...ok, active: { k: 'I', r: 0, x: 40, y: 0 } }]) assert.equal(Blocks.restore(bad), null);
 });
 
-test('等级越高落得越快', () => {
+test('等级越高落得越快，且满级依然保持休闲可玩的从容节奏', () => {
   const g = new Blocks('classic');
   let last = 9;
   for (g.level = 1; g.level <= 20; g.level++) {
     assert.ok(g.interval > 0 && g.interval < last);
     last = g.interval;
   }
+  assert.ok(last >= 0.25, '满级下落间隔不应过快失控');
 });

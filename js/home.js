@@ -2,6 +2,7 @@
 import { INK, drawBlockFace, drawBody, drawFlesh, drawFruit, drawHead, drawLoaf, rr, sprite } from './art.js';
 import { cellsOf, linksOf } from './blocks-core.js';
 import { STICKERS, stats } from './stickers.js';
+import { isDark } from './theme.js';
 
 function cat(g, k, rot, x, y, s, mood = 'sleep') {
   const cells = cellsOf(k, rot);
@@ -45,14 +46,15 @@ export function drawPoster(canvas) {
   const w = canvas.clientWidth || 720;
   const h = canvas.clientHeight || 380;
   const g = setup(canvas, w, h);
+  const dark = isDark();
   const floor = h * 0.72;
   const wall = g.createLinearGradient(0, 0, 0, floor);
-  wall.addColorStop(0, '#CDEBDD');
-  wall.addColorStop(1, '#A3D6C5');
+  wall.addColorStop(0, dark ? '#1d2d2a' : '#CDEBDD');
+  wall.addColorStop(1, dark ? '#14201e' : '#A3D6C5');
   g.fillStyle = wall;
   g.fillRect(0, 0, w, h);
-  // 斜进来的阳光
-  g.fillStyle = 'rgba(255,244,190,.42)';
+  // 斜进来的阳光 / 深夜暖台灯光束
+  g.fillStyle = dark ? 'rgba(245,205,130,.12)' : 'rgba(255,244,190,.42)';
   for (const [a, b] of [[0.34, 0.14], [0.56, 0.2]]) {
     g.beginPath();
     g.moveTo(w * a, 0);
@@ -62,9 +64,9 @@ export function drawPoster(canvas) {
     g.fill();
   }
   // 地上的席子
-  g.fillStyle = '#EFC98F';
+  g.fillStyle = dark ? '#382c20' : '#EFC98F';
   g.fillRect(0, floor, w, h - floor);
-  g.strokeStyle = 'rgba(142,88,34,.26)';
+  g.strokeStyle = dark ? 'rgba(18,12,8,.42)' : 'rgba(142,88,34,.26)';
   g.lineWidth = 2;
   for (let y = floor + 9; y < h; y += 10) {
     g.beginPath();
@@ -72,7 +74,7 @@ export function drawPoster(canvas) {
     g.lineTo(w, y);
     g.stroke();
   }
-  g.fillStyle = INK;
+  g.fillStyle = dark ? '#090e0c' : INK;
   g.fillRect(0, floor - 1.5, w, 3);
 
   const u = Math.min(w / 720, h / 380, 1.25);
@@ -83,7 +85,7 @@ export function drawPoster(canvas) {
   const shade = (x, y, a, b) => {
     g.beginPath();
     g.ellipse(x, y, a, b, 0, 0, 6.283);
-    g.fillStyle = 'rgba(92,52,16,.24)';
+    g.fillStyle = dark ? 'rgba(8,10,9,.45)' : 'rgba(92,52,16,.24)';
     g.fill();
   };
   // 左边：摞起来睡觉的长条猫
@@ -113,10 +115,11 @@ export function drawThumb(canvas, id) {
   const w = 300;
   const h = 200;
   const g = setup(canvas, w, h);
+  const dark = isDark();
   if (id === 'blocks') {
-    g.fillStyle = '#F6E3BF';
+    g.fillStyle = dark ? '#1d2420' : '#F6E3BF';
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(30,42,36,.08)';
+    g.strokeStyle = dark ? 'rgba(230,223,210,.08)' : 'rgba(30,42,36,.08)';
     g.beginPath();
     for (let x = 0; x <= w; x += 40) {
       g.moveTo(x + 10, 0);
@@ -133,9 +136,9 @@ export function drawThumb(canvas, id) {
     cat(g, 'S', 0, -30, 120, 40);
     cat(g, 'L', 1, 130, -4, 40, 'open');
   } else if (id === 'slice') {
-    g.fillStyle = '#A6D9C9';
+    g.fillStyle = dark ? '#1a2927' : '#A6D9C9';
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,.7)';
+    g.strokeStyle = dark ? 'rgba(215,235,230,.12)' : 'rgba(255,255,255,.7)';
     g.lineWidth = 3;
     g.beginPath();
     for (let x = 30; x < w; x += 60) {
@@ -159,9 +162,9 @@ export function drawThumb(canvas, id) {
     g.moveTo(18, 156);
     g.quadraticCurveTo(130, 96, 238, 22);
     g.quadraticCurveTo(134, 108, 18, 156);
-    g.fillStyle = '#fff';
+    g.fillStyle = dark ? '#e8f4f0' : '#fff';
     g.fill();
-    g.strokeStyle = INK;
+    g.strokeStyle = dark ? '#090e0c' : INK;
     g.lineWidth = 2.4;
     g.stroke();
     g.save();
@@ -170,7 +173,7 @@ export function drawThumb(canvas, id) {
     drawHead(g, 38, 'punpun', 'shock');
     g.restore();
   } else {
-    g.fillStyle = '#FFFDF6';
+    g.fillStyle = dark ? '#1a211e' : '#FFFDF6';
     g.fillRect(0, 0, w, h);
     const s = 50;
     const map = ['qqqqqq', 'q2cq1q', 'q1112q', '....1q'];
@@ -179,12 +182,12 @@ export function drawThumb(canvas, id) {
       const py = y * s;
       if (ch === 'q') {
         rr(g, px + 1.5, py + 1.5, s - 3, s - 3, 11);
-        g.fillStyle = (x + y) % 2 ? '#F4B7B0' : '#F9CFC6';
+        g.fillStyle = dark ? ((x + y) % 2 ? '#5e3c3d' : '#6c4546') : ((x + y) % 2 ? '#F4B7B0' : '#F9CFC6');
         g.fill();
-        g.strokeStyle = '#8C4A44';
+        g.strokeStyle = dark ? '#261515' : '#8C4A44';
         g.lineWidth = 2.2;
         g.stroke();
-        g.fillStyle = 'rgba(255,253,247,.9)';
+        g.fillStyle = dark ? 'rgba(242,233,220,.58)' : 'rgba(255,253,247,.9)';
         for (let i = 0; i < 5; i++) {
           g.beginPath();
           g.arc(px + 25 + Math.cos(i * 1.257) * 4.4, py + 25 + Math.sin(i * 1.257) * 4.4, 2.8, 0, 6.283);
@@ -199,7 +202,7 @@ export function drawThumb(canvas, id) {
         g.font = `900 30px system-ui,sans-serif`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillStyle = ch === '1' ? '#2F6FB3' : '#2E7D52';
+        g.fillStyle = ch === '1' ? (dark ? '#6CB4F5' : '#2F6FB3') : (dark ? '#68CE8E' : '#2E7D52');
         g.fillText(ch, px + 25, py + 27);
       }
     }));

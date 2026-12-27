@@ -319,9 +319,10 @@ export class Blocks {
     return true;
   }
 
+  // 平缓渐进的休闲下落间隔：1 级 0.95 秒，10 级约 0.51 秒，20 级满级约 0.31 秒，循序渐进不失控
   get interval() {
     const l = this.level - 1;
-    return Math.pow(0.8 - l * 0.007, l);
+    return 0.18 + 0.77 * Math.pow(0.91, l);
   }
 
   // 堆得越高越紧张，0 到 1

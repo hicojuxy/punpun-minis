@@ -3,12 +3,14 @@ import { Mines, LEVELS } from './mines-core.js';
 import { INK, drawFish, drawHead, drawPaw, rr, sprite, text } from './art.js';
 import { play, buzz } from './audio.js';
 import { store } from './store.js';
+import { isDark } from './theme.js';
 import { earn } from './stickers.js';
 import { clamp, clock, dayKey } from './util.js';
 import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
 
 const NUM = ['', '#2F6FB3', '#2E7D52', '#C23B34', '#5B3F9E', '#9A4A14', '#137C84', '#1E2A24', '#6A6F68'];
+const NUM_DARK = ['', '#6CB4F5', '#68CE8E', '#F27972', '#B79AF7', '#EA9E5E', '#56D0D8', '#E5DFD2', '#9AA59B'];
 const HINTS = 3;
 
 export class MinesGame {
@@ -367,40 +369,41 @@ export class MinesGame {
     return this.cache.get(key);
   }
 
-  // 没翻开的一格是鼓鼓的小被子，两种花色交替
+  // 没翻开的一格是鼓鼓的小被子，两种花色交替（夜间为柔和暗莓果绒被，久看不晃眼）
   quilt(g, odd, down) {
     const s = this.cell;
     const h = s / 2 - 1;
+    const dark = isDark();
     rr(g, -h, -h, h * 2, h * 2, s * 0.2);
-    g.fillStyle = odd ? '#F4B7B0' : '#F9CFC6';
+    g.fillStyle = dark ? (odd ? '#5b3a3b' : '#684344') : (odd ? '#F4B7B0' : '#F9CFC6');
     g.fill();
     g.save();
     g.clip();
-    g.fillStyle = odd ? '#DB8F88' : '#E5A79E';
+    g.fillStyle = dark ? (odd ? '#452b2c' : '#513334') : (odd ? '#DB8F88' : '#E5A79E');
     g.fillRect(-h, h - s * 0.1, h * 2, s * 0.1);
     if (!down) {
-      g.fillStyle = 'rgba(255,255,255,.45)';
+      g.fillStyle = dark ? 'rgba(255,245,235,.12)' : 'rgba(255,255,255,.45)';
       g.fillRect(-h, -h, h * 2, s * 0.09);
     }
     // 小碎花
-    g.fillStyle = 'rgba(255,253,247,.85)';
+    g.fillStyle = dark ? 'rgba(242,233,220,.56)' : 'rgba(255,253,247,.85)';
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * 6.283;
       g.beginPath();
       g.arc(Math.cos(a) * s * 0.085, Math.sin(a) * s * 0.085, s * 0.055, 0, 6.283);
       g.fill();
     }
-    g.fillStyle = '#F2B544';
+    g.fillStyle = dark ? '#d89e3c' : '#F2B544';
     g.beginPath();
     g.arc(0, 0, s * 0.045, 0, 6.283);
     g.fill();
     if (down) {
-      g.fillStyle = 'rgba(120,40,40,.18)';
+      g.fillStyle = dark ? 'rgba(0,0,0,.28)' : 'rgba(120,40,40,.18)';
       g.fillRect(-h, -h, h * 2, h * 2);
     }
     g.restore();
     rr(g, -h, -h, h * 2, h * 2, s * 0.2);
-    g.strokeStyle = '#8C4A44';
+    g.strokeStyle = dark ? '#261515' : '#8C4A44';
     g.lineWidth = Math.max(1.2, s * 0.045);
     g.stroke();
   }
@@ -410,12 +413,14 @@ export class MinesGame {
     const g = this.canvas.getContext('2d');
     const c = this.core;
     const s = this.cell;
+    const dark = isDark();
+    const numPalette = dark ? NUM_DARK : NUM;
     const [sx, sy] = this.fx.offset(this.ui.calm);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = '#FFFDF6';
+    g.fillStyle = dark ? '#1a221f' : '#FFFDF6';
     g.fillRect(0, 0, c.w * s + 12, c.h * s + 12);
     g.translate(sx, sy);
-    g.strokeStyle = 'rgba(90,70,50,.17)';
+    g.strokeStyle = dark ? 'rgba(230,223,210,.09)' : 'rgba(90,70,50,.17)';
     g.lineWidth = 1;
     g.beginPath();
     for (let x = 0; x <= c.w; x++) {
@@ -439,7 +444,7 @@ export class MinesGame {
       const seen = this.awake && c.cat[i] && !c.flag[i] && this.awake > (i === c.woke ? 0 : 0.25 + Math.hypot(x - (c.woke % c.w), y - Math.floor(c.woke / c.w)) * 0.05);
       if (seen) {
         if (i === c.woke) {
-          g.fillStyle = '#F2A29A';
+          g.fillStyle = dark ? '#7d3632' : '#F2A29A';
           g.fillRect(px + 1, py + 1, s - 2, s - 2);
         }
         g.drawImage(this.pic(i === c.woke ? 'mad' : 'up', (q) => {
@@ -450,7 +455,7 @@ export class MinesGame {
       }
       const shown = c.open[i] && !(a && a.t < 0);
       if (shown) {
-        if (c.num[i]) g.drawImage(this.pic(`n${c.num[i]}`, (q) => text(q, String(c.num[i]), 0, s * 0.04, s * 0.62, NUM[c.num[i]], { weight: 900 })), px, py, s, s);
+        if (c.num[i]) g.drawImage(this.pic(`n${c.num[i]}`, (q) => text(q, String(c.num[i]), 0, s * 0.04, s * 0.62, numPalette[c.num[i]], { weight: 900 })), px, py, s, s);
         if (p < 1) {
           // 被子往上掀走
           g.globalAlpha = 1 - p;
@@ -474,11 +479,11 @@ export class MinesGame {
         g.scale(z, z);
         g.drawImage(this.pic(wrong ? 'bad' : 'fish', (q) => {
           rr(q, -s * 0.4, -s * 0.34, s * 0.8, s * 0.68, s * 0.18);
-          q.fillStyle = '#FFFDF6';
+          q.fillStyle = dark ? '#26322d' : '#FFFDF6';
           q.fill();
           drawFish(q, s * 0.52);
           if (wrong) {
-            q.strokeStyle = '#C23B34';
+            q.strokeStyle = dark ? '#F27972' : '#C23B34';
             q.lineWidth = s * 0.1;
             q.lineCap = 'round';
             q.beginPath();
@@ -496,7 +501,7 @@ export class MinesGame {
       // 还没开始：在中间放个爪印
       g.save();
       g.translate(...this.mid(Math.floor(c.h / 2) * c.w + Math.floor(c.w / 2)));
-      drawPaw(g, s * 0.8, 'rgba(30,42,36,.55)');
+      drawPaw(g, s * 0.8, dark ? 'rgba(230,223,210,.42)' : 'rgba(30,42,36,.55)');
       g.restore();
     }
     if (this.cur >= 0) {

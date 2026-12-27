@@ -3,6 +3,7 @@ import { Slice, MODES, FRUITS, H, GOLD_HITS } from './slice-core.js';
 import { INK, drawFlesh, drawFruit, drawHead, rr, sprite, text } from './art.js';
 import { play, buzz } from './audio.js';
 import { store } from './store.js';
+import { isDark } from './theme.js';
 import { earn } from './stickers.js';
 import { clamp } from './util.js';
 import { canvasPoint } from './touch.js';
@@ -252,28 +253,29 @@ export class SliceGame {
     return this.cache.get(key);
   }
 
-  // 厨房：薄荷绿瓷砖墙，下面一条木台面
+  // 厨房：薄荷绿瓷砖墙（夜间切换为静谧深青瓷砖与暖灯台面），下面一条木台面
   paintBg() {
     const w = this.w;
+    const dark = isDark();
     this.bg = sprite(w, H, this.k, (g) => {
       g.translate(-w / 2, -H / 2);
       const wall = g.createLinearGradient(0, 0, w * 0.4, H);
-      wall.addColorStop(0, '#D5F0E4');
-      wall.addColorStop(1, '#A6D9C9');
+      wall.addColorStop(0, dark ? '#1c2b29' : '#D5F0E4');
+      wall.addColorStop(1, dark ? '#131f1d' : '#A6D9C9');
       g.fillStyle = wall;
       g.fillRect(0, 0, w, H);
       const s = 70;
       for (let y = 0, row = 0; y < H; y += s, row++) {
         for (let x = 0, i = 0; x < w; x += s, i++) {
           if ((i * 7 + row * 5) % 11 === 0) {
-            g.fillStyle = 'rgba(255,255,255,.3)';
+            g.fillStyle = dark ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.3)';
             g.fillRect(x, y, s, s);
           }
-          g.fillStyle = 'rgba(255,255,255,.4)';
+          g.fillStyle = dark ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.4)';
           g.fillRect(x + 7, y + 7, s - 26, 4);
         }
       }
-      g.strokeStyle = 'rgba(255,255,255,.75)';
+      g.strokeStyle = dark ? 'rgba(215,235,230,.09)' : 'rgba(255,255,255,.75)';
       g.lineWidth = 3;
       g.beginPath();
       for (let x = s; x < w; x += s) {
@@ -285,8 +287,8 @@ export class SliceGame {
         g.lineTo(w, y);
       }
       g.stroke();
-      // 窗外斜进来的光
-      g.fillStyle = 'rgba(255,246,196,.3)';
+      // 窗外斜进来的光 / 夜厨暖灯柔光
+      g.fillStyle = dark ? 'rgba(245,205,130,.075)' : 'rgba(255,246,196,.3)';
       for (const x of [w * 0.12, w * 0.42]) {
         g.beginPath();
         g.moveTo(x, 0);
@@ -296,16 +298,16 @@ export class SliceGame {
         g.fill();
       }
       const y = H - 62;
-      g.fillStyle = 'rgba(30,42,36,.16)';
+      g.fillStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(30,42,36,.16)';
       g.fillRect(0, y - 10, w, 10);
       const wood = g.createLinearGradient(0, y, 0, H);
-      wood.addColorStop(0, '#E8BF8B');
-      wood.addColorStop(1, '#C48E55');
+      wood.addColorStop(0, dark ? '#4a3623' : '#E8BF8B');
+      wood.addColorStop(1, dark ? '#332417' : '#C48E55');
       g.fillStyle = wood;
       g.fillRect(0, y, w, 62);
-      g.fillStyle = INK;
+      g.fillStyle = dark ? '#090e0c' : INK;
       g.fillRect(0, y - 2, w, 3);
-      g.strokeStyle = 'rgba(110,64,24,.32)';
+      g.strokeStyle = dark ? 'rgba(20,12,6,.42)' : 'rgba(110,64,24,.32)';
       g.lineWidth = 2;
       for (let i = 0; i < w / 60; i++) {
         const x = i * 71 + 18;
@@ -436,7 +438,9 @@ export class SliceGame {
   blade(g, b) {
     if (b.length < 2) return;
     const n = b.length;
-    for (const [w, color] of [[15, 'rgba(30,42,36,.85)'], [10, '#FFFFFF']]) {
+    const dark = isDark();
+    const layers = dark ? [[15, 'rgba(120,215,195,.38)'], [10, '#EAF6F2']] : [[15, 'rgba(30,42,36,.85)'], [10, '#FFFFFF']];
+    for (const [w, color] of layers) {
       g.beginPath();
       const left = [];
       const right = [];

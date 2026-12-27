@@ -1,6 +1,7 @@
 // 首页和三个游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
 import { play, toggleMute, muted } from './audio.js';
 import { store } from './store.js';
+import { applyTheme, isDark, toggleTheme } from './theme.js';
 import { scrollAnchor, scrollOffset } from './touch.js';
 import { clock } from './util.js';
 import { drawPoster, drawThumb, moodURL, renderBook } from './home.js';
@@ -20,6 +21,8 @@ const P = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   sound: '<path d="M4 10v4h4l5 4V6L8 10zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/>',
   mute: '<path d="M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -287,7 +290,18 @@ function syncSound() {
   });
 }
 
+function syncTheme() {
+  const dark = isDark();
+  document.querySelectorAll('.js-theme').forEach((b) => {
+    b.innerHTML = icon(dark ? 'sun' : 'moon');
+    b.setAttribute('aria-pressed', String(dark));
+    b.setAttribute('aria-label', dark ? '切回日间模式' : '开启黑夜模式');
+    b.title = dark ? '切回日间模式' : '开启黑夜护眼模式';
+  });
+}
+
 // ---------- 接线 ----------
+applyTheme();
 $('back').innerHTML = icon('back');
 $('pauseBtn').innerHTML = icon('pause');
 $('pauseBtn').onclick = () => {
@@ -296,6 +310,23 @@ $('pauseBtn').onclick = () => {
   else pause();
   $('pauseBtn').blur();
 };
+document.querySelectorAll('.js-theme').forEach((b) => {
+  b.onclick = () => {
+    play('click');
+    toggleTheme();
+    syncTheme();
+    if (game) {
+      game.bg = null;
+      game.cache?.clear();
+      game.dirty = true;
+      game.draw();
+      b.blur();
+    } else {
+      drawPoster($('poster'));
+      $('games').querySelectorAll('canvas').forEach((c, i) => drawThumb(c, Object.keys(GAMES)[i]));
+    }
+  };
+});
 document.querySelectorAll('.js-sound').forEach((b) => {
   b.onclick = () => {
     toggleMute();
@@ -304,6 +335,7 @@ document.querySelectorAll('.js-sound').forEach((b) => {
     if (game) b.blur();
   };
 });
+syncTheme();
 syncSound();
 
 const pads = $('pads');
