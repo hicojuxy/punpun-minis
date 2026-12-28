@@ -15,8 +15,8 @@ const BY = 10;
 const VIEW_W = 420;
 const VIEW_H = 620;
 const SIDE = 322;
-const DAS = 0.16;
-const ARR = 0.038;
+const DAS = 0.23;
+const ARR = 0.08;
 
 export class BlocksGame {
   constructor({ canvas, ui }) {
@@ -24,7 +24,7 @@ export class BlocksGame {
     this.ui = ui;
     this.fx = new Fx();
     this.cache = new Map();
-    this.held = { dir: 0, t: 0 };
+    this.held = { dir: 0, t: 0, keys: new Map() };
     this.sit = null;
     this.bump = [];
     this.blink = 0;
@@ -37,11 +37,11 @@ export class BlocksGame {
     const saved = Blocks.restore(store.get('blocks.save'));
     return {
       title: '俄罗斯胖胖块',
-      lead: '七只长条猫往下掉，把一整行挤满，他们就挪地方睡觉去了。',
+      lead: '点棋盘左侧左移，右侧右移，中间转身。排满一行就能消掉。',
       modes: Object.entries(MODES).map(([id, m]) => ({ id, ...m, best: id === 'sprint' ? store.best('blocks.sprint') && clock(store.best('blocks.sprint'), true) : store.best(`blocks.${id}`) })),
       resume: saved && { label: `接着上次（${MODES[saved.mode].name}，${saved.score} 分）`, go: () => this.start(saved.mode, saved) },
       help: [
-        ['手机', '轻点转身，左右拖动挪位置，下甩落地，上划换猫。按住方向键可以连续移动。'],
+        ['手机', '点棋盘两侧挪一格，点中间转身。左右拖动或长按方向键连续移动，下甩落地，上划换猫。'],
         ['键盘', '← → 挪动，↑ 或 X 转身，Z 反着转，↓ 快落，空格直接落地，C 换猫，V 坐扁，P 暂停。'],
         ['坐扁', '每消 8 行攒一次，最多攒 2 次。胖胖一屁股坐下来，压没最底下两行。'],
       ],
@@ -78,7 +78,8 @@ export class BlocksGame {
   release() {
     this.cancelTouch?.();
     this.held.dir = 0;
-    this.core.soft = false;
+    this.held.keys.clear();
+    this.core.setSoft(false);
   }
 
   pause() {
@@ -110,18 +111,22 @@ export class BlocksGame {
   }
 
   // ---------- 操作 ----------
-  act(id, down = true) {
+  act(id, down = true, source = id) {
     const c = this.core;
     if (id === 'left' || id === 'right') {
-      const d = id === 'left' ? -1 : 1;
-      if (down) {
-        if (this.held.dir !== d) c.move(d);
-        this.held = { dir: d, t: 0 };
-      } else if (this.held.dir === d) this.held.dir = 0;
+      // 两个方向同时按着时听最后按下的，松开它后恢复仍按着的方向。
+      const h = this.held;
+      if (down) h.keys.set(source, id === 'left' ? -1 : 1);
+      else h.keys.delete(source);
+      const dir = [...h.keys.values()].at(-1) ?? 0;
+      if (dir === h.dir) return;
+      h.dir = dir;
+      h.t = down ? 0 : DAS - ARR;
+      if (down) c.move(dir);
       return;
     }
     if (id === 'soft') {
-      c.soft = down;
+      c.setSoft(down);
       return;
     }
     if (!down) return;
@@ -135,7 +140,7 @@ export class BlocksGame {
   key(code, down, repeat) {
     const id = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'soft', KeyS: 'soft', ArrowUp: 'turn', KeyX: 'turn', KeyW: 'turn', KeyZ: 'back', Space: 'drop', KeyC: 'hold', ShiftLeft: 'hold', KeyV: 'squash' }[code];
     if (!id) return false;
-    if (!repeat) this.act(id, down);
+    if (!repeat) this.act(id, down, code);
     return true;
   }
 
@@ -144,45 +149,64 @@ export class BlocksGame {
     this.cancelTouch = () => { p = null; };
     const pos = (e) => canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.ui.running() || p || e.button !== 0) return;
+      if (!this.ui.running() || p || e.button !== 0 || this.core.busy) return;
       const [x, y] = pos(e);
-      p = { id: e.pointerId, x, y, sx: x, sy: y, t: performance.now(), moved: false, used: false };
+      p = { id: e.pointerId, piece: this.core.active, x, y, sx: x, sy: y, t: performance.now(), axis: '' };
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
     });
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (!p || p.id !== e.pointerId || p.used || !this.ui.running()) return;
+    // 快速滑动有时只收到按下和松开。两者共用同一套步进，避免漏掉或重复算最后一格。
+    const drag = (e) => {
+      if (!p || p.id !== e.pointerId) return;
+      if (p.piece !== this.core.active || !this.ui.running()) { p = null; return; }
       const [x, y] = pos(e);
-      while (Math.abs(x - p.x) >= CELL * 0.9) {
-        const d = Math.sign(x - p.x);
-        this.core.move(d);
-        p.x += d * CELL * 0.9;
-        p.y = y;
-        p.moved = true;
+      const dx = Math.abs(x - p.sx), dy = Math.abs(y - p.sy);
+      if (!p.axis && Math.max(dx, dy) >= CELL * 0.7) p.axis = dx >= dy ? 'x' : 'y';
+      if (p.axis === 'x') {
+        while (Math.abs(x - p.x) >= CELL * 0.7) {
+          const d = Math.sign(x - p.x);
+          if (!this.core.move(d)) { p.x = x; break; }
+          p.x += d * CELL;
+        }
+        return;
+      }
+      if (p.axis !== 'y') return;
+      if (p.sy - y > CELL * 2 && dx < CELL * 1.5) {
+        this.core.swapHold();
+        p = null;
+        return;
       }
       while (y - p.y >= CELL) {
         // 往下拖得慢是快落，甩得快留给松手时判断
         if (performance.now() - p.t > 170) this.core.softStep();
         p.y += CELL;
-        p.moved = true;
       }
-      if (p.sy - y > CELL * 2 && Math.abs(x - p.sx) < CELL * 1.5) {
-        this.core.swapHold();
-        p.used = true;
-      }
-    });
+    };
+    this.canvas.addEventListener('pointermove', drag);
     const end = (e) => {
       if (!p || p.id !== e.pointerId) return;
+      if (e.type !== 'pointerup') { p = null; return; }
+      drag(e);
+      if (!p) return;
       const q = p;
       p = null;
-      if (q.used || e.type !== 'pointerup' || !this.ui.running()) return;
+      if (q.axis === 'x') return;
       const [x, y] = pos(e);
       const ms = performance.now() - q.t;
       if (y - q.sy > CELL * 1.6 && ms < 260 && Math.abs(x - q.sx) < y - q.sy) this.core.hardDrop();
-      else if (!q.moved && Math.hypot(x - q.sx, y - q.sy) < CELL * 0.7) {
-        if (x > SIDE - 6 && y < 104) this.act('hold');
-        else if (x > SIDE - 6 && y > 336 && y < 452) this.act('squash');
+      else if (!q.axis && Math.hypot(x - q.sx, y - q.sy) < CELL * 0.7) {
+        if (q.sx > SIDE - 6) {
+          if (q.sy < 104) this.act('hold');
+          else if (q.sy > 336 && q.sy < 452) this.act('squash');
+          return;
+        }
+        // 短横滑优先于点按。点按按落指位置分三区，手指轻微抖动不改变操作。
+        const dx = x - q.sx;
+        const col = (q.sx - BX) / CELL;
+        if (Math.abs(dx) >= CELL * 0.4 && Math.abs(dx) > Math.abs(y - q.sy)) this.core.move(Math.sign(dx));
+        else if (col < COLS / 3) this.core.move(-1);
+        else if (col >= COLS * 2 / 3) this.core.move(1);
         else this.core.rotate(1);
       }
     };

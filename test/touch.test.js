@@ -60,9 +60,149 @@ test('方块失去捕获或暂停时，清除手势并允许下一次点按', ()
   send('pointerdown', 10, 60);
   game.release();
   send('pointerup', 10, 60);
-  send('pointerdown', 30, 75);
-  send('pointerup', 30, 75);
+  send('pointerdown', 115, 75);
+  send('pointerup', 115, 75);
   assert.equal(turns, 1);
+});
+
+function blocks() {
+  const setupGame = setup(BlocksGame);
+  const { game, canvas } = setupGame;
+  canvas.clientWidth = 420;
+  canvas.clientHeight = 620;
+  Object.assign(game.core.active, { k: 'T', x: 3, y: 5 });
+  game.draw = game.refresh = () => {};
+  const advance = n => { for (let i = 0; i < n; i++) game.frame(0.01, true); };
+  return { ...setupGame, advance };
+}
+
+test('方块连点棋盘左右两侧只横移，碰墙也不旋转，只有中间点按转身', () => {
+  const { game, send } = blocks();
+  const a = game.core.active;
+  const tap = (x) => {
+    send('pointerdown', x, 260);
+    send('pointerup', x + 2, 261);
+  };
+  for (let i = 0; i < 5; i++) tap(55);
+  assert.deepEqual([a.x, a.r], [0, 0]);
+  for (let i = 0; i < 9; i++) tap(265);
+  assert.deepEqual([a.x, a.r], [7, 0]);
+  tap(360); // 预告栏
+  assert.equal(a.r, 0);
+  tap(160);
+  assert.equal(a.r, 1);
+});
+
+test('方块在棋盘中间短横滑只移动一格，不当作旋转', () => {
+  const { game, send } = blocks();
+  send('pointerdown', 160, 230);
+  send('pointerup', 143, 232);
+  assert.deepEqual([game.core.active.x, game.core.active.r], [2, 0]);
+});
+
+test('方块轻按一步，长按才连移，松开后不再多走', () => {
+  const { game, advance } = blocks();
+  const a = game.core.active;
+  game.act('right');
+  advance(18);
+  assert.equal(a.x, 4);
+  advance(8);
+  assert.equal(a.x, 5);
+  game.act('right', false);
+  advance(40);
+  assert.equal(a.x, 5);
+});
+
+test('快落不沿用普通下落的计时，长按有缓冲，松开恢复正常速度', () => {
+  for (const level of [1, 10, 20]) {
+    const { game, advance } = blocks();
+    const c = game.core;
+    c.level = level;
+    c.tick(c.interval - 0.01);
+    const y = c.active.y;
+    game.act('soft');
+    advance(17);
+    assert.equal(c.active.y, y + 1);
+    advance(5);
+    assert.equal(c.active.y, y + 2);
+    advance(30);
+    assert.equal(c.active.y, y + 5);
+    assert.equal(c.score, 5);
+    game.act('soft', false);
+    advance(25);
+    assert.equal(c.active.y, y + 5);
+    c.tick(c.interval - 0.24);
+    assert.equal(c.active.y, y + 6);
+    assert.equal(c.score, 5);
+  }
+});
+
+test('键盘快落轻点只下一格，按键重复事件和暂停不会多落', () => {
+  const { game, advance } = blocks();
+  const a = game.core.active;
+  game.key('ArrowDown', true, false);
+  game.key('ArrowDown', true, true);
+  game.release();
+  advance(60);
+  assert.equal(a.y, 6);
+  assert.equal(game.core.score, 1);
+});
+
+test('方块双指交替按方向，最后按下的优先，松开后仍能往原方向走', () => {
+  const { game, advance } = blocks();
+  const a = game.core.active;
+  game.act('left');
+  game.act('right');
+  assert.equal(a.x, 3);
+  game.act('right', false);
+  advance(28);
+  assert.ok(a.x < 3);
+  game.release();
+  const x = a.x;
+  advance(40);
+  assert.equal(a.x, x);
+});
+
+test('方块快速横滑会补上松手前的位移，横移后手指偏下不会误落地', () => {
+  const { game, send } = blocks();
+  const a = game.core.active;
+  send('pointerdown', 120, 200);
+  send('pointerup', 180, 200);
+  assert.equal(a.x, 5);
+  send('pointerdown', 180, 200);
+  send('pointermove', 120, 205);
+  send('pointerup', 120, 290);
+  assert.equal(a.x, 3);
+  assert.equal(game.core.active, a);
+  assert.deepEqual([a.r, a.y], [0, 5]);
+});
+
+test('方块横滑碰墙后反向一格即退，换下一只后旧手势失效', () => {
+  const { game, send } = blocks();
+  const a = game.core.active;
+  send('pointerdown', 160, 210);
+  send('pointermove', 0, 210);
+  assert.equal(a.x, 0);
+  send('pointermove', 30, 210);
+  assert.equal(a.x, 1);
+  game.core.hardDrop();
+  const next = { ...game.core.active };
+  send('pointermove', 100, 210);
+  send('pointerup', 100, 210);
+  assert.deepEqual(game.core.active, next);
+});
+
+test('方块快速上下划与轻点仍分别触发换猫、落地和旋转', () => {
+  const { game, send } = blocks();
+  send('pointerdown', 160, 210);
+  send('pointerup', 160, 210);
+  assert.equal(game.core.active.r, 1);
+  send('pointerdown', 160, 210);
+  send('pointerup', 158, 130);
+  assert.equal(game.core.hold, 'T');
+  send('pointerdown', 160, 210);
+  send('pointerup', 167, 280);
+  assert.equal(game.core.grid.flat().filter(Boolean).length, 4);
 });
 
 test('扫雷拖动、跨格松手和取消都不翻格', () => {

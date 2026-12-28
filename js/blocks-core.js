@@ -70,6 +70,8 @@ export const MODES = {
 
 const LOCK = 0.5;
 const CLEAR_TIME = 0.3;
+const SOFT_DELAY = 0.2;
+const SOFT_INTERVAL = 0.1;
 const SKILL_EVERY = 8;
 export const SKILL_MAX = 2;
 const emptyRow = () => Array(COLS).fill(null);
@@ -92,6 +94,7 @@ export class Blocks {
     this.skill = MODES[mode].skill ? 1 : 0;
     this.skillAt = 0;
     this.soft = false;
+    this.softDelay = false;
     this.over = false;
     this.won = false;
     this.clearing = null;
@@ -211,6 +214,15 @@ export class Blocks {
     this.score += 1;
     this.acc = 0;
     return true;
+  }
+
+  setSoft(down) {
+    if (this.soft === down) return;
+    this.soft = down;
+    // 普通下落已等的时间不能拿来补快落。轻点走一格，按住稍等再连落。
+    this.acc = 0;
+    this.softDelay = down;
+    if (down) this.softStep();
   }
 
   ghostY() {
@@ -350,10 +362,14 @@ export class Blocks {
       return;
     }
     if (!this.active) return;
-    const gap = this.soft ? Math.min(0.045, this.interval) : this.interval;
+    let gap = this.soft ? (this.softDelay ? SOFT_DELAY : SOFT_INTERVAL) : this.interval;
     this.acc += dt;
     while (this.acc >= gap && this.active) {
       this.acc -= gap;
+      if (this.softDelay) {
+        this.softDelay = false;
+        gap = SOFT_INTERVAL;
+      }
       if (!this.stepDown()) {
         this.acc = 0;
         break;

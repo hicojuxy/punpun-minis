@@ -347,10 +347,13 @@ pads.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   try { b.setPointerCapture(e.pointerId); } catch (_) {}
-  b.classList.add('pressed');
-  downPads.set(e.pointerId, b);
-  game.act(b.dataset.pad, true);
+  pressPad(e.pointerId, b);
 });
+function pressPad(pointerId, b) {
+  b.classList.add('pressed');
+  downPads.set(pointerId, b);
+  game.act(b.dataset.pad, true);
+}
 function releasePad(pointerId) {
   const b = downPads.get(pointerId);
   if (!b) return;
@@ -359,6 +362,18 @@ function releasePad(pointerId) {
   b.classList.remove('pressed');
   game?.act(b.dataset.pad, false);
 }
+
+// 按钮捕获了触点，拇指滑到相邻方向键时事件仍会发到原按钮。
+const isDirection = (b) => b?.dataset.pad === 'left' || b?.dataset.pad === 'right';
+pads.addEventListener('pointermove', (e) => {
+  if (id !== 'blocks' || state !== 'play') return;
+  const current = downPads.get(e.pointerId);
+  if (!isDirection(current)) return;
+  const next = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pad]');
+  if (next === current || !isDirection(next)) return;
+  releasePad(e.pointerId);
+  pressPad(e.pointerId, next);
+});
 
 function resetInput() {
   for (const id of downPads.keys()) releasePad(id);
