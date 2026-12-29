@@ -1,8 +1,9 @@
-// 首页的大图、十三张小图和贴纸册
+// 首页的大图、各款小图和贴纸册
 import { INK, COATS, drawBlockFace, drawBody, drawFish, drawFlesh, drawFruit, drawHead, drawLoaf, drawPaw, rr, sprite, text } from './art.js';
 import { cellsOf, linksOf } from './blocks-core.js';
 import { STICKERS, stats } from './stickers.js';
 import { isDark } from './theme.js';
+import { CARD_THUMBS, cardSeals } from './cards-home.js';
 
 function cat(g, k, rot, x, y, s, mood = 'sleep') {
   const cells = cellsOf(k, rot);
@@ -116,7 +117,8 @@ export function drawThumb(canvas, id) {
   const h = 200;
   const g = setup(canvas, w, h);
   const dark = isDark();
-  if (id === 'blocks') {
+  if (CARD_THUMBS[id]) CARD_THUMBS[id](g, w, h, dark);
+  else if (id === 'blocks') {
     g.fillStyle = dark ? '#1d2420' : '#F6E3BF';
     g.fillRect(0, 0, w, h);
     g.strokeStyle = dark ? 'rgba(230,223,210,.08)' : 'rgba(30,42,36,.08)';
@@ -550,6 +552,7 @@ export function moodURL(mood, size = 92) {
 let seals = null;
 export function renderBook(list, count) {
   seals ||= {
+    ...cardSeals(),
     blocks: sprite(44, 44, 2, (g) => {
       drawBody(g, -20, -18, 40, 'L', 0, 0);
       drawBlockFace(g, -20, -18, 40, 'L', 'sleep');

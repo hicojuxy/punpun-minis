@@ -1,4 +1,4 @@
-// 贴纸册：十三款胖胖小游戏共用的三十二个小目标
+// 贴纸册：各款胖胖小游戏共用的小目标
 import { store } from './store.js';
 
 export const STICKERS = [
@@ -34,6 +34,12 @@ export const STICKERS = [
   { id: 'pinmulti', game: 'pinball', name: '双球大狂欢', text: '胖胖弹珠台触发一次双球狂欢', goal: 1, of: (s) => s.pinMulti },
   { id: 'gomoku1', game: 'gomoku', name: '五只排排坐', text: '胖胖五子棋赢下一局对弈', goal: 1, of: (s) => s.gomokuWins },
   { id: 'gomokuhard', game: 'gomoku', name: '猫中棋圣', text: '胖胖五子棋击败「挑战大胖胖」难度', goal: 1, of: (s) => s.gomokuHard },
+  { id: 'rush5', game: 'rush', name: '手快有鱼干', text: '胖胖争上游累计拿到 5 次上游', goal: 5, of: (s) => s.rushFirst },
+  { id: 'rushcup', game: 'rush', name: '五局总冠军', text: '胖胖争上游拿下一次五局赛总冠军', goal: 1, of: (s) => s.rushCup },
+  { id: 'soli1', game: 'soli', name: '整整齐齐', text: '胖胖接龙收完一副牌', goal: 1, of: (s) => s.soliWins },
+  { id: 'soli3', game: 'soli', name: '三张也难不倒', text: '胖胖接龙用翻三张收完 3 副牌', goal: 3, of: (s) => s.soliThree },
+  { id: 'vigil1', game: 'vigil', name: '守到天亮', text: '胖胖守夜守过全部八关', goal: 1, of: (s) => s.vigilWins },
+  { id: 'vigilchain', game: 'vigil', name: '越摸越顺', text: '胖胖守夜一口气接上 6 次', goal: 6, of: (s) => s.vigilChain },
 ];
 
 const FIELDS = [
@@ -50,6 +56,9 @@ const FIELDS = [
   'matchBest', 'matchChain',
   'pinBest', 'pinMulti',
   'gomokuWins', 'gomokuHard',
+  'rushFirst', 'rushCup',
+  'soliWins', 'soliThree',
+  'vigilWins', 'vigilChain',
 ];
 
 export function stats() {

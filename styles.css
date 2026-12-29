@@ -255,6 +255,9 @@ svg.i {
 #book .got[data-game="match"] .seal { background: #b8d0eb; }
 #book .got[data-game="pinball"] .seal { background: #96d1b6; }
 #book .got[data-game="gomoku"] .seal { background: #d6c3a5; }
+#book .got[data-game="rush"] .seal { background: #c4dfb6; }
+#book .got[data-game="soli"] .seal { background: #a9d5cb; }
+#book .got[data-game="vigil"] .seal { background: #b9bfe3; }
 :root[data-theme="dark"] #book .got[data-game="slice"] .seal { background: #488c77; }
 :root[data-theme="dark"] #book .got[data-game="mines"] .seal { background: #a8645e; }
 :root[data-theme="dark"] #book .got[data-game="snake"] .seal { background: #4d7a42; }
@@ -267,6 +270,9 @@ svg.i {
 :root[data-theme="dark"] #book .got[data-game="match"] .seal { background: #45688f; }
 :root[data-theme="dark"] #book .got[data-game="pinball"] .seal { background: #366e56; }
 :root[data-theme="dark"] #book .got[data-game="gomoku"] .seal { background: #6e5c42; }
+:root[data-theme="dark"] #book .got[data-game="rush"] .seal { background: #4b6e42; }
+:root[data-theme="dark"] #book .got[data-game="soli"] .seal { background: #3d7367; }
+:root[data-theme="dark"] #book .got[data-game="vigil"] .seal { background: #4b5488; }
 #book .got .seal img { opacity: 1; filter: none; }
 #book b { display: block; font-size: 15px; line-height: 1.3; }
 #book span { display: block; font-size: 13px; line-height: 1.4; color: var(--soft); }
@@ -569,7 +575,7 @@ body.playing {
   #pads button[data-pad] { grid-area: auto; min-height: clamp(44px, 14dvh, 59px); padding: 2px; }
   #pads button[data-pad="drop"] { grid-row: 4 / 5; grid-column: 1 / -1; }
   #pads [data-pad="drop"] svg { width: 21px; height: 21px; }
-  #game[data-id="mines"] #pads, #game[data-id="jump"] #pads, #game[data-id="match"] #pads, #game[data-id="brick"] #pads, #game[data-id="pinball"] #pads, #game[data-id="gomoku"] #pads { grid-template-columns: minmax(74px, 11vw); }
+  #game[data-id="mines"] #pads, #game[data-id="jump"] #pads, #game[data-id="match"] #pads, #game[data-id="brick"] #pads, #game[data-id="pinball"] #pads, #game[data-id="gomoku"] #pads, #game[data-id="rush"] #pads, #game[data-id="soli"] #pads, #game[data-id="vigil"] #pads { grid-template-columns: minmax(74px, 11vw); }
   #panel { padding: calc(10px + var(--safe-top)) max(16px, var(--safe-right)) calc(16px + var(--safe-bottom)) calc(174px + var(--safe-left)); }
   .sheet { padding: 12px 14px; }
   .sheet h2 { font-size: 22px; }

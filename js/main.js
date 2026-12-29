@@ -1,4 +1,4 @@
-// 首页和十三款小游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
+// 首页和各款小游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
 import { play, toggleMute, muted } from './audio.js';
 import { store } from './store.js';
 import { applyTheme, isDark, toggleTheme } from './theme.js';
@@ -18,6 +18,9 @@ import { JumpGame } from './jump.js';
 import { MatchGame } from './match.js';
 import { PinballGame } from './pinball.js';
 import { GomokuGame } from './gomoku.js';
+import { RushGame } from './rush.js';
+import { SoliGame } from './soli.js';
+import { VigilGame } from './vigil.js';
 
 const $ = (id) => document.getElementById(id);
 const SITE = { label: '返回主页', href: 'https://punpunmaau.com/' };
@@ -35,6 +38,9 @@ const GAMES = {
   match: { name: '胖胖消消乐', make: MatchGame, line: '交换零食凑出激光逗猫棒与彩虹猫罐头。', best: () => (store.best('match.moves') || store.best('match.timed')) && `最高 ${Math.max(store.best('match.moves'), store.best('match.timed'))} 分` },
   pinball: { name: '胖胖弹珠台', make: PinballGame, line: '拍动猫爪挡板撞肚皮，点亮鱼灯双球狂欢。', best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
   gomoku: { name: '胖胖五子棋', make: GomokuGame, line: '乳白胖胖对阵芝麻黑猫，先连五只就赢。', best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
+  rush: { name: '胖胖争上游', make: RushGame, line: '四只猫抢着出牌，手里先空的就是上游。', best: () => store.best('rush.hard') && `老猫桌连赢 ${store.best('rush.hard')} 局` },
+  soli: { name: '胖胖接龙', make: SoliGame, line: '一个人慢慢理牌，每一副都保证收得完。', best: () => store.best('soli.one') && `翻一张最快 ${clock(store.best('soli.one'))}` },
+  vigil: { name: '胖胖守夜', make: VigilGame, line: '攒一副越接越顺的牌，守过八关到天亮。', best: () => store.best('vigil.night') && `最高 ${store.best('vigil.night')} 分` },
 };
 
 const P = {
