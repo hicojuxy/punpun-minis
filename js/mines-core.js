@@ -4,11 +4,40 @@ import { rngFrom } from './util.js';
 export const LEVELS = {
   small: { name: '小窝', w: 8, h: 10, cats: 10, desc: '8×10，藏了 10 只，热热身。' },
   mid: { name: '客厅', w: 10, h: 16, cats: 28, desc: '10×16，藏了 28 只，刚刚好。' },
-  big: { name: '整间屋子', w: 16, h: 30, cats: 99, desc: '480 格藏了 99 只，要坐下来慢慢玩。' },
+  big: { name: '整间屋子', w: 18, h: 32, cats: 99, desc: '18×32，576 格藏了 99 只。' },
   attic: { name: '黑漆漆的阁楼', w: 16, h: 30, cats: 115, brain: 60, desc: '480 格挤了 115 只，要把两条线索对着看。' },
   tower: { name: '整栋楼', w: 24, h: 40, cats: 205, brain: 80, desc: '960 格藏了 205 只，最大也最费脑子。' },
   daily: { name: '每日一窝', w: 10, h: 14, cats: 24, desc: '每天一张新图，同一天大家都一样。' },
 };
+
+// 每个格子只记录覆盖它的区域，放猫时就能检查密度，不必反复扫整张图。
+function placementLimits(w, h, near) {
+  const zones = [];
+  const byCell = near.map(() => []);
+  function add(cells, max) {
+    const zone = { count: 0, max };
+    zones.push(zone);
+    for (const i of cells) byCell[i].push(zone);
+  }
+
+  // 以每格为中心，四角 2×2 最多两只，边上 2×3 最多四只，内部 3×3 最多五只。
+  // 这样连角落也一定挨着能翻开的格子。
+  near.forEach((cells, i) => add([i, ...cells], cells.length === 3 ? 2 : cells.length === 5 ? 4 : 5));
+
+  // 不铺满小方块，不排成四连墙，也不把一大片猫集中在同一区域。
+  for (const [width, height, max] of [[2, 2, 3], [1, 4, 3], [4, 1, 3], [5, 5, 9]]) {
+    for (let y = 0; y <= h - height; y++) {
+      for (let x = 0; x <= w - width; x++) {
+        const cells = [];
+        for (let b = y; b < y + height; b++) {
+          for (let a = x; a < x + width; a++) cells.push(b * w + a);
+        }
+        add(cells, max);
+      }
+    }
+  }
+  return { zones, byCell };
+}
 
 export class Mines {
   // brain 是想要的费脑子程度：至少要对照这么多次线索才推得完，0 表示不挑
@@ -41,89 +70,87 @@ export class Mines {
     for (let i = 0; i < this.size; i++) this.num[i] = this.near[i].reduce((s, j) => s + this.cat[j], 0);
   }
 
-  // 摆猫。起手格和周围一圈一定是空的；然后让推理器从头走一遍，
-  // 走不通就把卡住的地方的猫挪走再试，直到全程不用猜
-  place(start, budget = 1200) {
+  // 起手和周围一圈留空。先按密度上限随机摆，再只凭相邻数字验算。
+  place(start, attempts = 48) {
     const safe = new Set([start, ...this.near[start]]);
     const spots = [];
     for (let i = 0; i < this.size; i++) if (!safe.has(i)) spots.push(i);
-    const t0 = Date.now();
-    // 图越大，要挪的地方越多，多给几次机会比整张重摆快
-    const rounds = Math.max(80, this.size >> 1);
-    const pick = (list) => list[Math.floor(this.rng() * list.length)];
-    this.noGuess = false;
-    while (!this.noGuess) {
+    const { zones, byCell } = placementLimits(this.w, this.h, this.near);
+    // 起手至少给九格线索，最多翻开一半安全格，大图最多九十格。
+    const maxOpening = Math.min(90, Math.floor((this.size - this.cats) / 2));
+    const repairs = this.cats > LEVELS.big.cats ? 48 : 8;
+    const goodStart = (r) => this.size < LEVELS.small.w * LEVELS.small.h || (r.opening >= 9 && r.opening <= maxOpening);
+
+    // 初摆、调整、加难共用同一套上限，任何一步都不能封角或堆雷。
+    const fits = (i) => !this.cat[i] && byCell[i].every((zone) => zone.count < zone.max);
+    const set = (i, value) => {
+      const delta = value - this.cat[i];
+      this.cat[i] = value;
+      for (const zone of byCell[i]) zone.count += delta;
+      for (const j of this.near[i]) this.num[j] += delta;
+    };
+    const swap = (a, b) => {
+      set(a, 0);
+      set(b, 1);
+    };
+    const generate = (rng, limit) => {
+      if (spots.length < this.cats) return false;
+      const pick = (list) => list[Math.floor(rng() * list.length)];
+      for (let attempt = 0; attempt < limit; attempt++) {
+        this.cat.fill(0);
+        this.num.fill(0);
+        for (const zone of zones) zone.count = 0;
+        let left = this.cats;
+        for (let draws = 0; left && draws < spots.length * 2; draws++) {
+          const i = pick(spots);
+          if (!fits(i)) continue;
+          set(i, 1);
+          left--;
+        }
+        if (left) continue;
+        let r = this.solve(start, false);
+        // 卡住时只往已经推开的空地挪，避开未探索区。没有进展就重新摆。
+        for (let k = 0; !r.done && k < repairs; k++) {
+          const edge = r.stuck.filter((i) => this.cat[i]);
+          const free = spots.filter((i) => r.open[i]);
+          if (!edge.length || !free.length) break;
+          const a = pick(edge);
+          const b = pick(free);
+          if (!fits(b)) continue;
+          swap(a, b);
+          const next = this.solve(start, false);
+          if (next.shut <= r.shut) r = next;
+          else swap(b, a);
+        }
+        if (!r.done || !goodStart(r)) continue;
+
+        // 阁楼和整栋楼尽量多留需要对照两条数字的步骤。
+        for (let k = 0; r.leaps < this.brain && k < 4000; k++) {
+          const a = pick(spots);
+          const b = pick(spots);
+          if (!this.cat[a] || !fits(b)) continue;
+          swap(a, b);
+          const next = this.solve(start, false);
+          if (next.done && goodStart(next) && next.leaps >= r.leaps) r = next;
+          else swap(b, a);
+        }
+        return true;
+      }
+      return false;
+    };
+
+    // 备用种子按起手格固定，仍然要通过相同的检查，不能减猫或交出需要猜的图。
+    this.noGuess = generate(this.rng, attempts) ||
+      generate(rngFrom(`reserve-${this.w}-${this.h}-${this.cats}-${start}`), 128);
+    if (!this.noGuess) {
       this.cat.fill(0);
-      for (let n = 0; n < this.cats; ) {
-        const i = pick(spots);
-        if (!this.cat[i]) {
-          this.cat[i] = 1;
-          n++;
-        }
-      }
-      this.count();
-      for (let tries = 0; tries < rounds; tries++) {
-        const r = this.solve(start);
-        if (r.done) {
-          this.noGuess = true;
-          break;
-        }
-        const edge = r.stuck.filter((i) => this.cat[i]);
-        const free = spots.filter((i) => !this.cat[i] && !r.open[i] && !r.stuck.includes(i));
-        const blank = free.length ? free : spots.filter((i) => !this.cat[i] && r.open[i]);
-        if (!edge.length || !blank.length) break;
-        this.cat[pick(edge)] = 0;
-        this.cat[pick(blank)] = 1;
-        this.count();
-        if (Date.now() - t0 > budget) break;
-      }
-      if (!this.noGuess && Date.now() - t0 > budget) this.thin(start);
+      this.num.fill(0);
     }
-    if (this.brain) this.sharpen(start, spots);
     return this.noGuess;
   }
 
-  // 摆得越挤不一定越难：挤成一堆的猫反而一眼看穿。这里每次随便换一只猫的位置，
-  // 只留下仍然不用猜、而且更费脑子的换法，直到够难或时间到
-  sharpen(start, spots, budget = 700) {
-    const t0 = Date.now();
-    const pick = () => spots[Math.floor(this.rng() * spots.length)];
-    const flip = (i) => {
-      const d = this.cat[i] ? -1 : 1;
-      this.cat[i] ^= 1;
-      for (const j of this.near[i]) this.num[j] += d;
-    };
-    let { leaps } = this.solve(start);
-    while (leaps < this.brain && Date.now() - t0 < budget) {
-      const a = pick();
-      const b = pick();
-      if (this.cat[a] === this.cat[b]) continue;
-      flip(a);
-      flip(b);
-      const r = this.solve(start);
-      if (r.done && r.leaps >= leaps) leaps = r.leaps;
-      else {
-        flip(a);
-        flip(b);
-      }
-    }
-  }
-
-  // 手机太慢、摆了很久还没摆好时，把卡住的地方的猫抱走几只，保证交出去的图不用猜
-  thin(start) {
-    let r = this.solve(start);
-    while (!r.done) {
-      const i = r.stuck.find((j) => this.cat[j]) ?? this.cat.findIndex((c, j) => c && !r.open[j]);
-      this.cat[i] = 0;
-      this.cats--;
-      this.count();
-      r = this.solve(start);
-    }
-    this.noGuess = true;
-  }
-
   // 只用看得见的数字往下推。返回确定安全的格子和确定有猫的格子
-  deduce(open) {
+  deduce(open, useTotal = true) {
     const cats = new Set();
     const safe = new Set();
     let grew = true;
@@ -173,7 +200,7 @@ export class Mines {
       }
       if (safe.size || grew) continue;
       // 最后看总数：猫全找齐了，剩下的都安全
-      if (cats.size === this.cats) {
+      if (useTotal && cats.size === this.cats) {
         for (let i = 0; i < this.size; i++) if (!open[i] && !cats.has(i)) safe.add(i);
       }
     }
@@ -181,7 +208,7 @@ export class Mines {
   }
 
   // 从起手格一路推到底，用的规则和 deduce 一样，但只重看刚变过的数字，造大图时才等得起
-  solve(start) {
+  solve(start, useTotal = true) {
     const { w, size, near, num } = this;
     const UNKNOWN = 0;
     const OPEN = 1;
@@ -237,6 +264,7 @@ export class Mines {
       return true;
     };
     open(start);
+    const opening = this.size - this.cats - shut;
     while (shut > 0) {
       if (queue.length) {
         const i = queue.pop();
@@ -266,25 +294,31 @@ export class Mines {
         }
       } else {
         // 最后看总数：猫全找齐了，剩下的都安全
-        if (found !== this.cats) break;
+        if (!useTotal || found !== this.cats) break;
         for (let i = 0; i < size; i++) if (known[i] === UNKNOWN) open(i);
       }
     }
     const seen = Uint8Array.from(known, (v) => (v === OPEN ? 1 : 0));
     const stuck = [];
-    if (shut > 0) for (let i = 0; i < size; i++) if (!seen[i] && near[i].some((j) => seen[j])) stuck.push(i);
-    return { done: shut === 0, open: seen, stuck, leaps };
+    // 平时只调整还没推出来的边界。只差一格时保留整个边界的抽取顺序，兼容每日图。
+    if (shut > 0) {
+      for (let i = 0; i < size; i++) {
+        if (seen[i] || (shut > 1 && known[i] === CAT)) continue;
+        if (near[i].some((j) => seen[j])) stuck.push(i);
+      }
+    }
+    return { done: shut === 0, open: seen, stuck, leaps, opening, shut };
   }
 
   begin(start) {
-    this.place(start);
-    this.state = 'playing';
+    if (this.place(start)) this.state = 'playing';
   }
 
   // 掀被子。返回这一下翻开的格子
   reveal(i) {
+    if (this.flag[i]) return [];
     if (this.state === 'ready') this.begin(i);
-    if (this.state !== 'playing' || this.open[i] || this.flag[i]) return [];
+    if (this.state !== 'playing' || this.open[i]) return [];
     if (this.cat[i]) {
       this.state = 'lost';
       this.woke = i;
@@ -345,8 +379,6 @@ export class Mines {
     const { w, h, cats } = LEVELS.daily;
     const m = new Mines(w, h, cats, rngFrom(`daily-${key}`));
     const start = Math.floor(h / 2) * w + Math.floor(w / 2);
-    m.place(start, Infinity);
-    m.state = 'playing';
     m.reveal(start);
     return m;
   }

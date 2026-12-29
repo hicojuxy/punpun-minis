@@ -21,6 +21,59 @@ test('六种大小：猫的数量对，起手一圈安全，全程不用猜', ()
   }
 });
 
+test('新局不封角、不堆雷，横竖屏都能只凭相邻数字翻完', () => {
+  // corner0 在旧算法里能把横屏大图的一整块 5×5 填满。
+  for (const [w, h, cats, brain] of [[32, 18, 99], [18, 32, 99], [30, 16, 99], [8, 10, 10], [10, 16, 28], [10, 14, 24], [16, 30, 115, 60], [40, 24, 205, 80]]) {
+    const corners = [0, w - 1, w * (h - 1), w * h - 1];
+    for (let s = 0; s < (brain ? 7 : 28); s++) {
+      const rng = rngFrom(`corner${s}`);
+      const starts = [...corners, w * (h / 2) + w / 2, Math.floor(rng() * w * h), w / 2];
+      const start = starts[s % starts.length];
+      const m = new Mines(w, h, cats, rng, brain);
+      const first = m.reveal(start).length;
+      assert.ok(first >= 9 && first <= Math.min(90, (m.size - cats) / 2));
+      assert.equal(sum(m.cat), cats);
+      assert.equal(m.num[start] + m.cat[start], 0);
+      for (let i = 0; i < m.size; i++) {
+        assert.equal(m.num[i], m.near[i].filter((j) => m.cat[j]).length);
+        assert.ok(m.near[i].some((j) => !m.cat[j]), `第 ${i} 格被包围`);
+      }
+      for (const [a, b, max] of [[2, 2, 3], [4, 1, 3], [1, 4, 3], [3, 3, 5], [5, 5, 9]]) {
+        for (let y = 0; y <= h - b; y++) for (let x = 0; x <= w - a; x++) {
+          let count = 0;
+          for (let r = y; r < y + b; r++) for (let c = x; c < x + a; c++) count += m.cat[r * w + c];
+          assert.ok(count <= max, `${w}×${h} 第 ${s} 局，(${x},${y}) 的 ${a}×${b} 有 ${count} 只`);
+        }
+      }
+      for (const i of corners) assert.ok(m.num[i] + m.cat[i] <= 2);
+      while (m.state === 'playing') {
+        const { safe } = m.deduce(m.open, false);
+        assert.ok(safe.size, '不靠剩余总数或提示也能推进');
+        safe.forEach((i) => m.reveal(i));
+      }
+      assert.equal(m.state, 'won');
+      assert.equal(m.flags, cats);
+    }
+  }
+});
+
+test('随机尝试耗尽时仍校验备用图', () => {
+  const m = new Mines(32, 18, 99, rngFrom(1));
+  assert.ok(m.place(544, 0));
+  assert.equal(sum(m.cat), 99);
+  assert.equal(m.num[544] + m.cat[544], 0);
+  assert.ok(m.solve(544).done);
+  for (const i of [0, 31, 544, 575]) assert.ok(m.num[i] + m.cat[i] <= 2);
+});
+
+test('首点保护区外放不下指定数量时，不开一局未经验证的图', () => {
+  const m = new Mines(4, 4, 9, rngFrom(0));
+  assert.deepEqual(m.reveal(5), []);
+  assert.equal(m.noGuess, false);
+  assert.equal(m.state, 'ready');
+  assert.equal(sum(m.cat), 0);
+});
+
 test('推理器不会冤枉：说安全的一定没猫，说有猫的一定有', () => {
   for (let s = 0; s < 80; s++) {
     const rng = rngFrom(s);
@@ -112,10 +165,11 @@ test('加难的两张真的更费脑子：要对照的线索比整间屋子多�
   for (const id of ['attic', 'tower']) assert.ok(avg(id) > big * 3, `${id} 没有比整间屋子难多少`);
 });
 
-test('手机太慢来不及摆好时，宁可少放几只，也不交出要靠猜的图', () => {
+test('高密度备用图也保留指定数量且不用猜', () => {
   for (let s = 0; s < 20; s++) {
     const m = new Mines(24, 40, 230, rngFrom(`slow${s}`));
     m.place(500, -1);
+    assert.equal(m.cats, 230);
     assert.ok(m.noGuess && m.solve(500).done);
     assert.equal(sum(m.cat), m.cats);
   }

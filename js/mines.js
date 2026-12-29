@@ -43,7 +43,7 @@ export class MinesGame {
       }),
       resume: saved && { label: `接着上次（${LEVELS[d.level].name}，${clock(saved.time)}）`, go: () => this.start(d.level, saved) },
       help: [
-        ['翻开', '点一下掀开被子。第一下一定安全。'],
+        ['翻开', '首点和周围一圈都安全。翻完所有安全格就赢，鱼干不用放满。'],
         ['放鱼干', '觉得底下有胖胖，就长按放一条鱼干，或者点下面的按钮换成放鱼干。电脑上用右键。'],
         ['缩放', '除了小窝，都可以用加减键调大小。棋盘超出屏幕时，拖动查看其他格子。'],
         ['加难的两张', '阁楼和整栋楼同样不用猜，不过常常要把旁边两个数字对着比，才知道哪格安全。'],
@@ -119,9 +119,11 @@ export class MinesGame {
     const fit = Math.min((this.aw - 12) / c.w, (this.ah - 12) / c.h);
     this.cancelTouch();
     const anchor = preserve && this.cell ? this.ui.boardCenter() : null;
-    const base = Math.max(fit, LEVELS[this.level].w >= 16 ? 32 : 24);
-    // 缩到最小时允许看全大图，平时给手指留足位置。
-    this.minZoom = Math.min(1, Math.max(16, fit) / base);
+    const big = LEVELS[this.level].w >= 16;
+    // 电脑优先显示整张图，触屏保留易点的默认格宽，缩小后可以看全局。
+    const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
+    const base = Math.max(fit, big ? (touch ? 32 : 20) : 24);
+    this.minZoom = Math.min(1, Math.max(big ? 12 : 16, fit) / base);
     this.maxZoom = Math.max(1, 58 / base);
     this.zoom = clamp(this.zoom, this.minZoom, this.maxZoom);
     this.cell = Math.min(58, Math.floor(base * this.zoom + 1e-6));
@@ -306,6 +308,7 @@ export class MinesGame {
       this.ending = 1.7;
       this.ui.say('把胖胖踩醒了');
     } else if (c.state === 'won') {
+      this.refresh();
       play('win');
       this.ending = 1.5;
       for (let k = 0; k < c.size; k++) if (c.cat[k] && k % 3 === 0) this.fx.burst(...this.mid(k), ['#FFD670', '#FFA9A3', '#8FD9C6'], 5, 150);

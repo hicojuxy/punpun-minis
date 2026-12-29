@@ -205,6 +205,29 @@ test('方块快速上下划与轻点仍分别触发换猫、落地和旋转', ()
   assert.equal(game.core.grid.flat().filter(Boolean).length, 4);
 });
 
+test('扫雷 99 只大图随屏幕方向开局，最后一格翻完立即清零', () => {
+  const { game } = setup(MinesGame);
+  const hud = {};
+  Object.assign(game.ui, {
+    hud() {}, pads() {}, say() {},
+    set(key, value) { hud[key] = value; },
+  });
+  game.layout(360, 600, 2);
+  game.start('big');
+  assert.deepEqual([game.core.w, game.core.h, hud.cats], [18, 32, 99]);
+  game.layout(1300, 520, 1);
+  game.start('big');
+  const m = game.core;
+  assert.deepEqual([m.w, m.h, hud.cats], [32, 18, 99]);
+  assert.ok(game.cell * m.h + 12 <= 520, '电脑上默认能看全大图');
+  m.reveal(0);
+  const last = m.cat.findIndex((cat, i) => !cat && !m.open[i]);
+  for (let i = 0; i < m.size; i++) m.open[i] = Number(!m.cat[i] && i !== last);
+  game.tap(last, false);
+  assert.equal(m.state, 'won');
+  assert.equal(hud.cats, 0);
+});
+
 test('扫雷拖动、跨格松手和取消都不翻格', () => {
   const { game, canvas, send } = setup(MinesGame);
   game.layout(300, 420, 2);
