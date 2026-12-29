@@ -140,6 +140,13 @@ const ui = {
   say(t) {
     $('live').textContent = t;
   },
+  // 游戏自己摆一张纸，比如联机时等人
+  paper(html, acts, cls) {
+    state = 'menu';
+    sheet(html, acts, cls);
+  },
+  enter: (fn) => begin(fn),
+  menu: () => menu(),
   result(r) {
     state = 'end';
     if (r.stickers.length) play('sticker');
@@ -148,8 +155,8 @@ const ui = {
        <h2 id="sheetTitle">${esc(r.title)}</h2>
        ${r.record ? '<p class="record">新纪录</p>' : ''}
        <dl class="rows">${r.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
-       ${r.stickers.length ? `<p class="won">拿到贴纸：<b>${r.stickers.map((s) => esc(s.name)).join('、')}</b></p>` : ''}`,
-      [
+       ${r.stickers.length ? `<p class="won">拿到贴纸：<b>${r.stickers.map((s) => esc(s.name)).join('、')}</b></p>` : ''}${r.note ? `<p class="lead">${esc(r.note)}</p>` : ''}`,
+      r.acts ? [...r.acts, { label: '换个游戏', href: '#home' }, SITE] : [
         { label: '再来一局', go: true, fn: () => begin(r.again) },
         { label: '换个玩法', fn: menu },
         { label: '换个游戏', href: '#home' },
@@ -189,7 +196,7 @@ function menu() {
   const acts = t.modes.map((m) => ({
     mode: true,
     html: `<span><b>${m.name}</b><small>${m.desc}</small></span>${m.best ? `<em>最好<br>${m.best}</em>` : ''}`,
-    fn: () => begin(() => game.start(m.id)),
+    fn: m.open || (() => begin(() => game.start(m.id))),
   }));
   if (t.resume) acts.unshift({ label: t.resume.label, go: true, fn: () => begin(t.resume.go) });
   acts.push(SITE);
@@ -207,14 +214,17 @@ function begin(fn) {
   $('stage').firstElementChild?.focus({ preventScroll: true });
 }
 
-function pause() {
-  if (state !== 'play' || game.ending > 0) return;
+// auto：不是玩家按的，是切走窗口、转屏这类。联机时对面还等着，不自动停
+function pause(auto) {
+  if (state !== 'play' || game.ending > 0 || (auto && game.live)) return;
   state = 'pause';
   game.pause();
   sheet(`<h2 id="sheetTitle">先歇一会儿</h2>${helpHTML(game.intro.help, false)}`, [
     { label: '接着玩', go: true, fn: resume },
-    { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
-    { label: '换个玩法', fn: menu },
+    ...(game.pauseActs || [
+      { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
+      { label: '换个玩法', fn: menu },
+    ]),
     { label: '换个游戏', href: '#home' },
     SITE,
   ]);
@@ -262,6 +272,7 @@ function leave() {
   cancelAnimationFrame(raf);
   resetInput();
   if (game && (state === 'play' || state === 'pause')) game.keep();
+  game?.quit?.();
   game = null;
   $('stage').innerHTML = '';
   $('panel').hidden = true;
@@ -307,9 +318,11 @@ function home() {
 }
 
 function route() {
-  const h = location.hash.slice(1) || document.body.dataset.start;
+  // 五子棋的邀请链接在后面带着房间号：#gomoku/123456
+  const [h, extra] = (location.hash.slice(1) || document.body.dataset.start || '').split('/');
   if (Object.prototype.hasOwnProperty.call(GAMES, h)) {
     if (h !== id) open(h);
+    if (extra) game.invite?.(extra);
   } else home();
 }
 
@@ -441,10 +454,10 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) pause(true);
 });
 window.addEventListener('pagehide', () => {
-  pause();
+  pause(true);
   if (game && state === 'play') game.keep();
 });
 
