@@ -16,31 +16,31 @@ export const KINDS = {
   mint: { name: '猫薄荷', type: 'base', short: '下一爪更疼', text: '这回合下一次挥爪多掉 1 点元气，每回合限用一次。自己快睡着时也能吃它撑住。' },
 
   snack: { name: '翻零食柜', type: 'idea', short: '摸两张牌', text: '摸两张牌。' },
-  nudge: { name: '推下桌', type: 'idea', short: '弄掉别人一张牌', text: '选一只猫，把它的一张手牌、装备或身上的牌推下桌（弃掉）。' },
-  steal: { name: '叼走', type: 'idea', short: '拿走近处一张牌', text: '选一只距离 1 的猫，把它的一张手牌、装备或身上的牌叼到自己手里。' },
+  nudge: { name: '推下桌', type: 'idea', short: '弄掉一张牌', text: '选一只猫，把它的一张手牌、装备或身上的牌推下桌（弃掉）。' },
+  steal: { name: '叼走', type: 'idea', short: '拿走一张牌', text: '选一只距离 1 的猫，把它的一张手牌、装备或身上的牌叼到自己手里。' },
   stare: { name: '互瞪', type: 'idea', short: '轮流打挥爪', text: '和一只猫互瞪。从它开始轮流打出「挥爪」，先打不出来的掉 1 点元气。' },
-  vacuum: { name: '吸尘器来了', type: 'idea', short: '大家要打挥爪', text: '其他猫依次要打出「挥爪」赶跑它，不然掉 1 点元气。' },
-  zoom: { name: '凌晨跑酷', type: 'idea', short: '大家要闪身', text: '其他猫依次要打出「闪身」让路，不然掉 1 点元气。' },
+  vacuum: { name: '吸尘器来了', type: 'idea', short: '都要打挥爪', text: '其他猫依次要打出「挥爪」赶跑它，不然掉 1 点元气。' },
+  zoom: { name: '凌晨跑酷', type: 'idea', short: '都要闪身', text: '其他猫依次要打出「闪身」让路，不然掉 1 点元气。' },
   dinner: { name: '开饭啦', type: 'idea', short: '全体回 1 点', text: '所有猫各回 1 点元气，包括你的对手。' },
   parcel: { name: '拆快递', type: 'idea', short: '每猫挑一张', text: '翻开和在场猫数一样多的牌，从你开始每只猫挑走一张。' },
   ignore: { name: '装没听见', type: 'idea', short: '让点子失效', text: '一张点子牌或身上的牌要对某只猫生效时打出来，让它对这只猫没用。也能拿来抵消别人的「装没听见」。' },
 
-  trap: { name: '纸箱陷阱', type: 'later', short: '可能跳过出牌', text: '放到一只猫身上。轮到它时翻一张牌，不是「鱼」就赖在箱子里不出来，跳过出牌。' },
-  bowl: { name: '空碗', type: 'later', short: '可能跳过摸牌', text: '放到距离 1 的一只猫身上。轮到它时翻一张牌，不是「铃」就没饭吃，跳过摸牌。' },
+  trap: { name: '纸箱陷阱', type: 'later', short: '可能不出牌', text: '放到一只猫身上。轮到它时翻一张牌，不是「鱼」就赖在箱子里不出来，跳过出牌。' },
+  bowl: { name: '空碗', type: 'later', short: '可能不摸牌', text: '放到距离 1 的一只猫身上。轮到它时翻一张牌，不是「铃」就没饭吃，跳过摸牌。' },
   bath: { name: '洗澡水', type: 'later', short: '轮流躲洗澡', text: '先放在自己身上。轮到时翻一张牌，是「爪」就被拎去洗澡，掉 2 点元气；不是就端给下一只猫。' },
 
   wand: { name: '逗猫棒', type: 'gear', slot: 'toy', reach: 2, short: '打中摸一张', text: '挥爪能够到距离 2。挥爪打中以后，摸一张牌。' },
   buzzer: { name: '电动逗猫器', type: 'gear', slot: 'toy', reach: 1, short: '挥爪不限次', text: '挥爪只够到距离 1，但一回合想挥几次就挥几次。' },
-  swatter: { name: '苍蝇拍', type: 'gear', slot: 'toy', reach: 3, short: '躲开也要丢牌', text: '挥爪能够到距离 3。挥爪被躲开时，对方随机弃掉一张手牌。' },
+  swatter: { name: '苍蝇拍', type: 'gear', slot: 'toy', reach: 3, short: '躲开也丢牌', text: '挥爪能够到距离 3。挥爪被躲开时，对方随机弃掉一张手牌。' },
   duster: { name: '鸡毛掸子', type: 'gear', slot: 'toy', reach: 3, short: '专打空手', text: '挥爪能够到距离 3。打中没有手牌的猫时，多掉 1 点元气。' },
   laser: { name: '激光笔', type: 'gear', slot: 'toy', reach: 4, short: '无视护具', text: '挥爪能够到距离 4，而且对方的护具不起作用。' },
 
-  box: { name: '快递箱', type: 'gear', slot: 'guard', short: '一半机会自动闪', text: '需要「闪身」时先翻一张牌，是暖色（鱼、铃）就算闪开了。' },
+  box: { name: '快递箱', type: 'gear', slot: 'guard', short: '一半能闪开', text: '需要「闪身」时先翻一张牌，是暖色（鱼、铃）就算闪开了。' },
   quilt: { name: '厚毛毯', type: 'gear', slot: 'guard', short: '挡冷色挥爪', text: '冷色（线、爪）的「挥爪」对你没用。' },
-  cone: { name: '伊丽莎白圈', type: 'gear', slot: 'guard', short: '每次最多掉 1 点', text: '每次最多掉 1 点元气。这个圈离开你的时候，松口气回 1 点元气。' },
+  cone: { name: '伊丽莎白圈', type: 'gear', slot: 'guard', short: '最多掉 1 点', text: '每次最多掉 1 点元气。这个圈离开你的时候，松口气回 1 点元气。' },
 
-  tree: { name: '猫爬架', type: 'gear', slot: 'perch', short: '别人离你远 1', text: '你蹲在高处，别人算到你的距离多 1。' },
-  roomba: { name: '扫地机', type: 'gear', slot: 'ride', short: '你离别人近 1', text: '你坐着它巡逻，算到别人的距离少 1（最少是 1）。' },
+  tree: { name: '猫爬架', type: 'gear', slot: 'perch', short: '别人离你远', text: '你蹲在高处，别人算到你的距离多 1。' },
+  roomba: { name: '扫地机', type: 'gear', slot: 'ride', short: '你离别人近', text: '你坐着它巡逻，算到别人的距离少 1（最少是 1）。' },
 };
 
 export const SLOTS = { toy: '玩具', guard: '护具', perch: '高处', ride: '座驾' };

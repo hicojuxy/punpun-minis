@@ -3,6 +3,7 @@ import { INK, COATS, drawBlockFace, drawBody, drawFish, drawFlesh, drawFruit, dr
 import { cellsOf, linksOf } from './blocks-core.js';
 import { STICKERS, stats } from './stickers.js';
 import { isDark } from './theme.js';
+import { drawPunshaThumb } from './punsha-thumb.js';
 
 function cat(g, k, rot, x, y, s, mood = 'sleep') {
   const cells = cellsOf(k, rot);
@@ -509,6 +510,8 @@ export function drawThumb(canvas, id) {
     g.fillStyle = '#FFFDF7';
     g.fill();
     g.stroke();
+  } else if (id === 'punsha') {
+    drawPunshaThumb(g, w, h, dark);
   } else if (id === 'gomoku') {
     g.fillStyle = dark ? '#36291b' : '#E7BF82';
     g.fillRect(0, 0, w, h);

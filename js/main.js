@@ -18,6 +18,7 @@ import { JumpGame } from './jump.js';
 import { MatchGame } from './match.js';
 import { PinballGame } from './pinball.js';
 import { GomokuGame } from './gomoku.js';
+import { PunshaGame } from './punsha.js';
 
 const $ = (id) => document.getElementById(id);
 const SITE = { label: '返回主页', href: 'https://punpunmaau.com/' };
@@ -35,6 +36,7 @@ const GAMES = {
   match: { name: '胖胖消消乐', make: MatchGame, line: '交换零食凑出激光逗猫棒与彩虹猫罐头。', best: () => (store.best('match.moves') || store.best('match.timed')) && `最高 ${Math.max(store.best('match.moves'), store.best('match.timed'))} 分` },
   pinball: { name: '胖胖弹珠台', make: PinballGame, line: '拍动猫爪挡板撞肚皮，点亮鱼灯双球狂欢。', best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
   gomoku: { name: '胖胖五子棋', make: GomokuGame, line: '乳白胖胖对阵芝麻黑猫，先连五只就赢。', best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
+  punsha: { name: '胖胖杀', make: PunshaGame, line: '一屋子猫藏着身份抢窝，出牌、猜人、找队友。', best: () => store.best('punsha') && `赢过 ${store.best('punsha')} 局` },
 };
 
 const P = {
