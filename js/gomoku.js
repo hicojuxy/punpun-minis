@@ -189,7 +189,9 @@ export class GomokuGame {
     const { room } = this;
     if (what === 'no' || what === 'gone' || what === 'moved') {
       const told = { missing: '没有这个房间，可能散了，或者号码不对。', full: '这个房间已经坐满两个人了。', busy: '现在房间太多，过一会儿再开。' };
-      this.forget(what !== 'moved');
+      // 号码打错或房间满了，不该把另一间还在下的忘掉
+      if (what === 'gone' || (why === 'missing' && store.get('gomoku.room')?.code === room.code)) this.forget();
+      else seatHere.set(null);
       this.lobby(what === 'gone' ? '对方离开了，房间散了。' : what === 'moved' ? '你在另一个页面打开了这个房间，这边就停了。' : told[why]);
       return;
     }
