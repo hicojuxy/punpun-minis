@@ -30,6 +30,8 @@
 
 普通网页直接从源码运行。修改后运行 `npm install` 和 `npm run bundle` 更新 `lite/index.html`，打包工具仅在生成离线版时使用。
 
+个人主页的 [punpunmaau.com/minis](https://punpunmaau.com/minis/) 用的就是这份 `lite/index.html`。以后只改这个仓库，再把它复制到主页仓库的 `public/minis/index.html`。
+
 ## 本地打开
 
 ```bash

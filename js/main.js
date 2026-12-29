@@ -20,6 +20,7 @@ import { PinballGame } from './pinball.js';
 import { GomokuGame } from './gomoku.js';
 
 const $ = (id) => document.getElementById(id);
+const SITE = { label: '返回主页', href: 'https://punpunmaau.com/' };
 const GAMES = {
   blocks: { name: '俄罗斯胖胖块', make: BlocksGame, line: '长条猫往下掉，排满一行就挪走。', best: () => store.best('blocks.classic') && `经典最高 ${store.best('blocks.classic')} 分` },
   slice: { name: '胖胖切西瓜', make: SliceGame, line: '一刀切开飞起来的瓜，别碰到胖胖。', best: () => store.best('slice.classic') && `经典最高 ${store.best('slice.classic')} 分` },
@@ -151,7 +152,8 @@ const ui = {
       [
         { label: '再来一局', go: true, fn: () => begin(r.again) },
         { label: '换个玩法', fn: menu },
-        { label: '回到首页', href: '#home' },
+        { label: '换个游戏', href: '#home' },
+        SITE,
       ],
       'done',
     );
@@ -190,6 +192,7 @@ function menu() {
     fn: () => begin(() => game.start(m.id)),
   }));
   if (t.resume) acts.unshift({ label: t.resume.label, go: true, fn: () => begin(t.resume.go) });
+  acts.push(SITE);
   const known = store.get(`seen.${id}`, false);
   sheet(`<h2 id="sheetTitle">${t.title}</h2><p class="lead">${t.lead}</p>${helpHTML(t.help, !known)}`, acts);
 }
@@ -212,7 +215,8 @@ function pause() {
     { label: '接着玩', go: true, fn: resume },
     { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
     { label: '换个玩法', fn: menu },
-    { label: '回到首页', href: '#home' },
+    { label: '换个游戏', href: '#home' },
+    SITE,
   ]);
 }
 
