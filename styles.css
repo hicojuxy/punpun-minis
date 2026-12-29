@@ -137,6 +137,11 @@ svg.i {
   max-width: 1080px;
   margin: 0 auto;
   padding: var(--safe-top) max(18px, var(--safe-right)) 0 max(18px, var(--safe-left));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .site a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; font-weight: 700; color: var(--link); text-decoration: none; }
@@ -203,7 +208,7 @@ svg.i {
 }
 
 .games a:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--edge); }
-.games canvas { width: 100%; aspect-ratio: 3 / 2; border-bottom: 2.5px solid var(--edge); }
+.games canvas { width: 100%; aspect-ratio: 3 / 2; background: var(--row-bg); border-bottom: 2.5px solid var(--edge); }
 .games div { padding: 14px 16px 16px; }
 .games h2 { font-size: 22px; }
 .games p { margin-top: 5px; font-size: 15px; color: var(--soft); }

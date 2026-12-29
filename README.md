@@ -2,7 +2,7 @@
 
 十七款以英短乳白「胖胖」为主角的网页小游戏，放在同一个合集页里。在线版使用原生 JavaScript 与 Canvas 2D，直接打开就能玩。
 
-[在线玩](https://hicojuxy.github.io/punpun-minis/)　·　[个人主页直玩](https://punpunmaau.com/minis/)
+[国内极速大厅](https://cn.punpunmaau.com/)　·　[国内分包秒开镜像](https://minis.punpunmaau.com/)　·　[个人主页直玩](https://punpunmaau.com/minis/)　·　[GitHub Pages 备用](https://hicojuxy.github.io/punpun-minis/)
 
 - **俄罗斯胖胖块**：七种长条猫下落消除；经典、四十行冲刺、慢慢堆三种玩法，胖胖还能坐扁最底下两行。
 - **胖胖切西瓜**：划屏切水果，别碰到胖胖；经典、一分钟抢瓜、夏日发呆，含黄金西瓜和冰镇西瓜。

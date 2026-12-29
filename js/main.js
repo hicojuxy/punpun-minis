@@ -488,5 +488,10 @@ if (window.ResizeObserver) {
   observer.observe($('stage'));
 }
 if (location.protocol === 'file:') $('offline').hidden = true;
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 window.addEventListener('hashchange', route);
 route();
