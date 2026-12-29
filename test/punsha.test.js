@@ -148,6 +148,13 @@ test('存档：打到一半存下来，接上以后一模一样，坏存档不�
     auto(r);
     assert.deepEqual(r.over, g.over);
   }
+  // 正在翻牌、摸牌的时候关掉，回来也停在同一拍
+  const g = new Punsha({ mode: 'eight', seed: 'beat', humans: [] });
+  for (let n = 0; n < 160 && !g.over; n++) {
+    g.answer(g.pending.kind === 'beat' ? null : decide(g.view(g.pending.seat)));
+    if (g.over || !g.log.length) continue;
+    assert.deepEqual(Punsha.restore(JSON.parse(JSON.stringify(g.save()))).view(0), g.view(0));
+  }
   for (const bad of [null, {}, { v: 0 }, { v: 1, mode: 'x', log: [] }, { v: 1, mode: 'five', seed: 1, log: [{ t: 'end' }] }]) assert.equal(Punsha.restore(bad), null);
 });
 

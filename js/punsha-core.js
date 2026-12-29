@@ -99,12 +99,13 @@ export const isHarmful = (k) => HARMFUL.has(k);
 class Over extends Error {}
 
 export class Punsha {
-  constructor({ mode = 'five', seed = 1, role = null, humans = [0], log = [] } = {}) {
+  constructor({ mode = 'five', seed = 1, role = null, humans = [0], log = [], beats = 0 } = {}) {
     if (!MODES[mode]) throw new Error(`没有这个玩法：${mode}`);
     this.opts = { mode, seed, role, humans };
     this.mode = mode;
     this.rng = rngFrom(`punsha:${seed}`);
     this.log = [];
+    this.beats = 0; // 上次回答之后过了几拍
     this.events = [];
     this.acts = []; // 大家都看得见的好意和敌意，电脑靠它猜身份
     this.deck = shuffle(CARDS.map((_, i) => i), this.rng);
@@ -125,6 +126,7 @@ export class Punsha {
       this.skipBeats();
       if (!this.answer(a)) throw new Error('存档接不上');
     }
+    for (let i = 0; i < beats && this.pending?.kind === 'beat'; i++) this.answer();
     if (log.length) this.events = [];
   }
 
@@ -138,11 +140,13 @@ export class Punsha {
   answer(a = null) {
     if (!this.pending) return false;
     if (this.pending.kind === 'beat') {
+      this.beats++;
       this.step();
       return true;
     }
     if (!this.allows(a)) return false;
     this.log.push(a);
+    this.beats = 0;
     this.step(a);
     return true;
   }
@@ -177,7 +181,7 @@ export class Punsha {
   }
 
   save() {
-    return this.over || this.phase === 'deal' ? null : { v: VERSION, mode: this.mode, seed: this.opts.seed, role: this.opts.role, humans: this.opts.humans, log: this.log };
+    return this.over || this.phase === 'deal' ? null : { v: VERSION, mode: this.mode, seed: this.opts.seed, role: this.opts.role, humans: this.opts.humans, log: this.log, beats: this.beats };
   }
 
   static restore(s) {
