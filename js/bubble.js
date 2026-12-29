@@ -1,8 +1,5 @@
 // 胖胖泡泡龙：阳光窗台、弹弓毛球、折线瞄准、悬空雪崩进饭碗与黑夜模式。规则在 bubble-core.js
-import {
-  Bubble, MODES, PUZZLES, MAX_ROWS, R, ROW_H,
-  FIELD_X, FIELD_Y, FIELD_W, LAUNCH_X, LAUNCH_Y, DANGER_Y, MAX_ANGLE, RAINBOW,
-} from './bubble-core.js';
+import { Bubble, MODES, R, ROW_H, FIELD_Y, RAINBOW } from './bubble-core.js';
 import { INK, COATS, drawHead, drawLoaf, drawFish, drawPaw, rr, sprite, text } from './art.js';
 import { play, buzz } from './audio.js';
 import { store } from './store.js';
@@ -12,11 +9,6 @@ import { clamp } from './util.js';
 import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
 
-const VIEW_W = 400;
-const VIEW_H = 620;
-const SILL_Y = 588;
-const SWAP_X = LAUNCH_X - 96;
-const SWAP_Y = LAUNCH_Y + 6;
 const AIM_SPEED = 1.85;
 
 export class BubbleGame {
@@ -31,10 +23,24 @@ export class BubbleGame {
     this.held = { dir: 0, keys: new Map() };
     this.fallers = [];
     this.rings = [];
+    this.slide = 0; // 楼上的毛球放下来时，画面还差多少没滑到位
     this.aiming = false;
     this.core = new Bubble('classic');
     this.demo = true;
     this.bindTouch();
+  }
+
+  // 现在这块场地的尺寸，大小两种窗户共用下面所有画法
+  get f() {
+    return this.core.field;
+  }
+
+  get swapX() {
+    return this.f.launchX - 96;
+  }
+
+  get swapY() {
+    return this.f.launchY + 6;
   }
 
   get intro() {
@@ -47,14 +53,16 @@ export class BubbleGame {
       help: [
         ['手机触屏', '按住画面任意位置拖动瞄准（虚线会预览墙壁反弹落点），松手发射！点左下角胖胖或预备球可随时换球。'],
         ['雪崩进碗', '消掉顶上的支撑球后，底下悬空的整串毛球会哗啦啦掉进胖胖的猫碗里，拿超高雪崩加分！'],
+        ['两种大场地', '落地窗和猫别墅的场地大一倍多，毛球看着小一点，瞄准线会一直画到落点。猫别墅清掉底下几行，楼上的会自己放下来。'],
         ['彩虹毛线星', '稀有的彩虹星毛球碰到哪种颜色就变哪种颜色，两边夹击还能同时引爆两簇。'],
         ['键盘与按键', '← → 或 A D 连续微调角度，空格 / ↑ / W 发射，C 或左 Shift 换球，P 暂停。'],
       ],
     };
   }
 
-  hud = () => (this.core.mode === 'endless'
-    ? [['score', '得分'], ['drop', '最大雪崩'], ['best', '最高']]
+  hud = () => (this.core.mode === 'tower'
+    ? [['score', '得分'], ['left', '楼上还有'], ['best', '最高']]
+    : this.core.mode === 'endless' ? [['score', '得分'], ['drop', '最大雪崩'], ['best', '最高']]
     : [['score', '得分'], ['stage', '关卡'], ['best', '最高']]);
 
   pads = [
@@ -71,6 +79,8 @@ export class BubbleGame {
     this.fx.clear();
     this.fallers = [];
     this.rings = [];
+    this.slide = 0;
+    this.bg = null;
     this.ending = 0;
     this.release();
     this.ui.hud(this.hud());
@@ -96,13 +106,13 @@ export class BubbleGame {
   }
 
   layout(aw, ah, dpr) {
-    const k = Math.min(aw / VIEW_W, ah / VIEW_H, 1.6);
-    this.canvas.style.width = `${Math.floor(VIEW_W * k)}px`;
-    this.canvas.style.height = `${Math.floor(VIEW_H * k)}px`;
+    const k = Math.min(aw / this.f.viewW, ah / this.f.viewH, 1.6);
+    this.canvas.style.width = `${Math.floor(this.f.viewW * k)}px`;
+    this.canvas.style.height = `${Math.floor(this.f.viewH * k)}px`;
     this.css = k;
     this.k = k * dpr;
-    this.canvas.width = Math.round(VIEW_W * this.k);
-    this.canvas.height = Math.round(VIEW_H * this.k);
+    this.canvas.width = Math.round(this.f.viewW * this.k);
+    this.canvas.height = Math.round(this.f.viewH * this.k);
     this.cache.clear();
     this.bg = null;
   }
@@ -137,8 +147,8 @@ export class BubbleGame {
 
   aimFromPoint(x, y) {
     // 无论手指在发射器上方还是下方左右拖动，方向一致无跳变
-    const dx = x - LAUNCH_X;
-    const dy = y < LAUNCH_Y - 14 ? Math.max(24, LAUNCH_Y - y) : Math.max(46, 14 + (y - (LAUNCH_Y - 14)) * 0.9);
+    const dx = x - this.f.launchX;
+    const dy = y < this.f.launchY - 14 ? Math.max(24, this.f.launchY - y) : Math.max(46, 14 + (y - (this.f.launchY - 14)) * 0.9);
     this.core.setAngle(Math.atan2(dx, dy));
   }
 
@@ -148,12 +158,12 @@ export class BubbleGame {
       p = null;
       this.aiming = false;
     };
-    const pos = (e) => canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
+    const pos = (e) => canvasPoint(this.canvas, e, this.f.viewW, this.f.viewH);
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.ui.running() || p || (e.pointerType === 'mouse' && e.button !== 0) || this.core.over || this.ending > 0) return;
       const [x, y] = pos(e);
-      const nearSwap = Math.hypot(x - SWAP_X, y - (SWAP_Y + 6)) < 50;
+      const nearSwap = Math.hypot(x - this.swapX, y - (this.swapY + 6)) < 50;
       p = { id: e.pointerId, swapTap: nearSwap, sx: x, sy: y };
       if (!nearSwap) {
         this.aiming = true;
@@ -202,21 +212,22 @@ export class BubbleGame {
     }
     this.handle(this.core.takeEvents());
     this.fx.tick(dt);
+    this.slide = this.ui.calm ? 0 : Math.max(0, this.slide - Math.max(70, this.slide * 7) * dt);
 
     for (const r of this.rings) r.t += dt;
     this.rings = this.rings.filter((r) => r.t < 0.28);
 
-    const bowlTop = SILL_Y - 22;
+    const bowlTop = this.f.sill - 22;
     for (const f of this.fallers) {
       f.vy += 940 * dt;
       f.x += f.vx * dt;
       f.y += f.vy * dt;
       f.rot += f.vr * dt;
-      if (f.x < FIELD_X + R) {
-        f.x = FIELD_X + R;
+      if (f.x < this.f.x + R) {
+        f.x = this.f.x + R;
         f.vx = Math.abs(f.vx) * 0.6;
-      } else if (f.x > FIELD_X + FIELD_W - R) {
-        f.x = FIELD_X + FIELD_W - R;
+      } else if (f.x > this.f.x + this.f.w - R) {
+        f.x = this.f.x + this.f.w - R;
         f.vx = -Math.abs(f.vx) * 0.6;
       }
       if (!f.bounced && f.y >= bowlTop) {
@@ -305,15 +316,23 @@ export class BubbleGame {
         this.ui.say(`震落 ${e.count} 颗悬空毛球，加 ${e.pts} 分`);
       }
       if (e.t === 'ceilingWarn') {
-        this.ui.say(c.mode === 'endless' ? '注意！下一发顶上要推下新毛球啦' : '注意！下一发屋檐要往下压一行啦');
+        this.ui.say(c.mode === 'endless' || c.above.length ? '注意！下一发顶上要推下新毛球啦' : '注意！下一发屋檐要往下压一行啦');
       }
       if (e.t === 'ceiling' || e.t === 'pushRow') {
         play('push');
         this.fx.shake = Math.max(this.fx.shake, 0.18);
       }
+      if (e.t === 'climb') {
+        this.slide = Math.min(this.slide + e.rows * ROW_H, 6 * ROW_H);
+        if (e.pushed) play('push');
+        if (!e.left) {
+          this.fx.word('到顶楼啦，清光就赢', this.f.viewW / 2, 210, { size: 26, color: '#9FE3D8', life: 1.6 });
+          this.ui.say('楼上没有毛球了，把剩下的清光就赢');
+        }
+      }
       if (e.t === 'stageClear') {
         play('level');
-        this.fx.word(`清顶过关 +${e.bonus}`, VIEW_W / 2, 210, { size: 28, color: '#9FE3D8', life: 1.4 });
+        this.fx.word(`${c.mode === 'tower' ? '整栋楼清光' : '清顶过关'} +${e.bonus}`, this.f.viewW / 2, 210, { size: 28, color: '#9FE3D8', life: 1.4 });
         this.keep();
       }
       if (e.t === 'win' || e.t === 'over') {
@@ -330,6 +349,8 @@ export class BubbleGame {
     this.ui.set('best', Math.max(store.best(`bubble.${c.mode}`), c.score));
     if (c.mode === 'endless') {
       this.ui.set('drop', `${c.maxDrop} 颗`);
+    } else if (c.mode === 'tower') {
+      this.ui.set('left', `${c.above.length} 行`);
     } else {
       const total = MODES[c.mode].stages;
       this.ui.set('stage', `${Math.min(c.stage, total)}/${total}`);
@@ -424,18 +445,18 @@ export class BubbleGame {
   paintBg() {
     const dark = isDark();
     const edge = dark ? '#090e0c' : INK;
-    this.bg = sprite(VIEW_W, VIEW_H, this.k, (g) => {
-      g.translate(-VIEW_W / 2, -VIEW_H / 2);
+    this.bg = sprite(this.f.viewW, this.f.viewH, this.k, (g) => {
+      g.translate(-this.f.viewW / 2, -this.f.viewH / 2);
       // 奶油纸张墙面 / 夜间护眼暗青墙面
       g.fillStyle = dark ? '#1a2320' : '#FFFDF7';
-      g.fillRect(0, 0, VIEW_W, VIEW_H);
+      g.fillRect(0, 0, this.f.viewW, this.f.viewH);
 
       // 木窗外框投影与框体
-      rr(g, FIELD_X - 10, FIELD_Y - 8, FIELD_W + 20, SILL_Y - FIELD_Y + 14, 14);
+      rr(g, this.f.x - 10, FIELD_Y - 8, this.f.w + 20, this.f.sill - FIELD_Y + 14, 14);
       g.fillStyle = dark ? 'rgba(0,0,0,.4)' : 'rgba(30,42,36,.16)';
       g.fill();
 
-      rr(g, FIELD_X - 12, FIELD_Y - 10, FIELD_W + 24, SILL_Y - FIELD_Y + 12, 13);
+      rr(g, this.f.x - 12, FIELD_Y - 10, this.f.w + 24, this.f.sill - FIELD_Y + 12, 13);
       g.fillStyle = dark ? '#4d3926' : '#DDA974';
       g.fill();
       g.strokeStyle = edge;
@@ -443,8 +464,8 @@ export class BubbleGame {
       g.stroke();
 
       // 窗内天空背景
-      rr(g, FIELD_X, FIELD_Y, FIELD_W, SILL_Y - FIELD_Y - 2, 7);
-      const sky = g.createLinearGradient(0, FIELD_Y, 0, SILL_Y);
+      rr(g, this.f.x, FIELD_Y, this.f.w, this.f.sill - FIELD_Y - 2, 7);
+      const sky = g.createLinearGradient(0, FIELD_Y, 0, this.f.sill);
       sky.addColorStop(0, dark ? '#111b22' : '#DCF3EE');
       sky.addColorStop(0.58, dark ? '#17242b' : '#F6FBF5');
       sky.addColorStop(1, dark ? '#1e2826' : '#FFF8E6');
@@ -457,18 +478,26 @@ export class BubbleGame {
       g.strokeStyle = dark ? 'rgba(220,235,240,.05)' : 'rgba(130,175,165,.22)';
       g.lineWidth = 4;
       g.beginPath();
-      g.moveTo(VIEW_W / 2, FIELD_Y);
-      g.lineTo(VIEW_W / 2, DANGER_Y);
-      g.moveTo(FIELD_X, FIELD_Y + 180);
-      g.lineTo(FIELD_X + FIELD_W, FIELD_Y + 180);
+      const panes = this.f.w > 400 ? 3 : 2;
+      for (let i = 1; i < panes; i++) {
+        g.moveTo(this.f.x + (this.f.w * i) / panes, FIELD_Y);
+        g.lineTo(this.f.x + (this.f.w * i) / panes, this.f.danger);
+      }
+      g.moveTo(this.f.x, FIELD_Y + 180);
+      g.lineTo(this.f.x + this.f.w, FIELD_Y + 180);
+      if (panes > 2) {
+        g.moveTo(this.f.x, FIELD_Y + 400);
+        g.lineTo(this.f.x + this.f.w, FIELD_Y + 400);
+      }
       g.stroke();
+      const wide = this.f.viewW / 400;
 
       if (dark) {
         // 夜空小星星与弯月柔光
         g.fillStyle = 'rgba(255,244,195,.32)';
         for (const [sx, sy, sr] of [[86, 82, 2], [308, 108, 2.4], [142, 152, 1.8], [268, 66, 1.7], [98, 240, 2]]) {
           g.beginPath();
-          g.arc(sx, sy, sr, 0, Math.PI * 2);
+          g.arc(sx * wide, sy * wide, sr, 0, Math.PI * 2);
           g.fill();
         }
       } else {
@@ -476,20 +505,20 @@ export class BubbleGame {
         g.fillStyle = 'rgba(255,255,255,.72)';
         for (const [cx, cy, cr] of [[105, 112, 26], [128, 108, 32], [152, 114, 24], [285, 156, 22], [308, 152, 28]]) {
           g.beginPath();
-          g.arc(cx, cy, cr, 0, Math.PI * 2);
+          g.arc(cx * wide, cy * wide, cr * wide, 0, Math.PI * 2);
           g.fill();
         }
       }
       g.restore();
 
-      rr(g, FIELD_X, FIELD_Y, FIELD_W, SILL_Y - FIELD_Y - 2, 7);
+      rr(g, this.f.x, FIELD_Y, this.f.w, this.f.sill - FIELD_Y - 2, 7);
       g.strokeStyle = edge;
       g.lineWidth = 2.6;
       g.stroke();
 
       // 底部厚实木窗台
-      rr(g, 16, SILL_Y - 6, VIEW_W - 32, 24, 9);
-      const wood = g.createLinearGradient(0, SILL_Y - 6, 0, SILL_Y + 18);
+      rr(g, 16, this.f.sill - 6, this.f.viewW - 32, 24, 9);
+      const wood = g.createLinearGradient(0, this.f.sill - 6, 0, this.f.sill + 18);
       wood.addColorStop(0, dark ? '#5d442d' : '#ECC28E');
       wood.addColorStop(1, dark ? '#422f1f' : '#C9955C');
       g.fillStyle = wood;
@@ -498,10 +527,11 @@ export class BubbleGame {
       g.lineWidth = 2.6;
       g.stroke();
 
-      // 窗台边接雪崩毛球的三只胖胖小饭碗
-      for (const [bx, col] of [[86, '#FFB5A7'], [200, '#FFD670'], [314, '#9FE3D8']]) {
+      // 窗台边接雪崩毛球的胖胖小饭碗，大窗多摆两只
+      const bowls = [[-114, '#FFB5A7'], [0, '#FFD670'], [114, '#9FE3D8'], [-210, '#B8D0EB'], [210, '#F5C3A8']];
+      for (const [bx, col] of bowls.slice(0, panes > 2 ? 5 : 3)) {
         g.save();
-        g.translate(bx, SILL_Y - 6);
+        g.translate(this.f.launchX + bx, this.f.sill - 6);
         g.beginPath();
         g.moveTo(-25, -10);
         g.lineTo(25, -10);
@@ -526,7 +556,7 @@ export class BubbleGame {
       if (c.ceilingWarning) {
         g.save();
         g.translate(warnJitter, 0);
-        rr(g, FIELD_X + 4, FIELD_Y + 2, FIELD_W - 8, 8, 4);
+        rr(g, this.f.x + 4, FIELD_Y + 2, this.f.w - 8, 8, 4);
         g.fillStyle = 'rgba(226,85,72,.35)';
         g.fill();
         g.restore();
@@ -540,18 +570,18 @@ export class BubbleGame {
     g.translate(warnJitter, 0);
     // 压下来的木横梁与挂绳
     g.fillStyle = dark ? 'rgba(20,28,25,.78)' : 'rgba(244,228,198,.85)';
-    g.fillRect(FIELD_X + 2, FIELD_Y + 2, FIELD_W - 4, h - 2);
+    g.fillRect(this.f.x + 2, FIELD_Y + 2, this.f.w - 4, h - 2);
 
     g.strokeStyle = edge;
     g.lineWidth = 2.2;
-    for (const rx of [FIELD_X + 46, FIELD_X + FIELD_W - 46]) {
+    for (const rx of [this.f.x + 46, this.f.x + this.f.w - 46]) {
       g.beginPath();
       g.moveTo(rx, FIELD_Y);
       g.lineTo(rx, FIELD_Y + h - 8);
       g.stroke();
     }
 
-    rr(g, FIELD_X + 2, FIELD_Y + h - 14, FIELD_W - 4, 14, 5);
+    rr(g, this.f.x + 2, FIELD_Y + h - 14, this.f.w - 4, 14, 5);
     g.fillStyle = c.ceilingWarning ? (dark ? '#8a4a3c' : '#F29F7E') : (dark ? '#694d34' : '#E3B27C');
     g.fill();
     g.strokeStyle = edge;
@@ -612,27 +642,27 @@ export class BubbleGame {
 
     // 左边趴着抱预备球的胖胖（点按可换球）
     g.save();
-    g.translate(SWAP_X + 6, LAUNCH_Y + 34);
+    g.translate(this.swapX + 6, this.f.launchY + 34);
     if (!calm) g.scale(1, 1 + Math.sin(this.clock * 2.4) * 0.014);
     const loafMood = c.over && !c.won ? 'shock' : c.won ? 'happy' : c.danger > 0.65 ? 'shock' : this.clock % 4 < 0.16 ? 'sleep' : 'open';
     drawLoaf(g, 72, loafMood);
     g.restore();
 
     // 预备球小软垫 + 换球标签
-    rr(g, SWAP_X - 24, SWAP_Y - 12, 48, 36, 12);
+    rr(g, this.swapX - 24, this.swapY - 12, 48, 36, 12);
     g.fillStyle = dark ? 'rgba(32,44,39,.9)' : 'rgba(255,253,247,.92)';
     g.fill();
     g.strokeStyle = edge;
     g.lineWidth = 2.1;
     g.stroke();
-    this.drawBall(g, SWAP_X, SWAP_Y - 2, c.nextBubble, 'open', 0.72);
-    text(g, '换球', SWAP_X, SWAP_Y + 17, 11, dark ? '#b8c2b9' : '#5B5247', { weight: 800 });
+    this.drawBall(g, this.swapX, this.swapY - 2, c.nextBubble, 'open', 0.72);
+    text(g, '换球', this.swapX, this.swapY + 17, 11, dark ? '#b8c2b9' : '#5B5247', { weight: 800 });
 
     // 右边下压倒计时小爪牌（剩 1 发时轻颤预警）
     const warn = c.ceilingWarning;
     const jx = warn && !calm ? Math.sin(this.clock * 32) * 1.6 : 0;
-    const px = LAUNCH_X + 96 + jx;
-    const py = SWAP_Y + 4;
+    const px = this.f.launchX + 96 + jx;
+    const py = this.swapY + 4;
     rr(g, px - 38, py - 18, 76, 36, 11);
     g.fillStyle = warn
       ? (dark ? 'rgba(84,38,34,.92)' : 'rgba(255,235,228,.96)')
@@ -642,12 +672,12 @@ export class BubbleGame {
     g.lineWidth = warn ? 2.5 : 2;
     g.stroke();
     drawPaw(g, 11, c.shotsLeftToStep <= 2 ? '#FF8B7B' : '#E59A4C');
-    const stepWord = c.mode === 'endless' ? `${c.shotsLeftToStep} 发添新` : `${c.shotsLeftToStep} 发下压`;
+    const stepWord = c.mode === 'endless' || c.above.length ? `${c.shotsLeftToStep} 发添新` : `${c.shotsLeftToStep} 发下压`;
     text(g, stepWord, px, py + 7, 11, c.shotsLeftToStep <= 2 ? '#E25548' : dark ? '#c7d0c8' : '#5B5247', { weight: 800 });
 
     // 中央小木弹弓 + 随瞄准旋转的发射指针
     g.save();
-    g.translate(LAUNCH_X, LAUNCH_Y);
+    g.translate(this.f.launchX, this.f.launchY);
     g.save();
     g.rotate(c.angle);
     g.beginPath();
@@ -715,8 +745,8 @@ export class BubbleGame {
     const warn = c.danger > 0.45 && !c.over;
     g.save();
     g.beginPath();
-    g.moveTo(FIELD_X + 6, DANGER_Y);
-    g.lineTo(FIELD_X + FIELD_W - 6, DANGER_Y);
+    g.moveTo(this.f.x + 6, this.f.danger);
+    g.lineTo(this.f.x + this.f.w - 6, this.f.danger);
     const alpha = warn ? 0.65 + (this.ui.calm ? 0 : Math.sin(this.clock * 7) * 0.25) : 0.38;
     g.strokeStyle = `rgba(218,74,64,${alpha})`;
     g.lineWidth = warn ? 3.2 : 2.2;
@@ -730,6 +760,14 @@ export class BubbleGame {
     // 场上所有六角猫毛球（剩 1 发下压时整串毛球轻轻发颤预警）
     const gridJitter = c.ceilingWarning && !this.ui.calm ? Math.sin(this.clock * 34) * 1.5 : 0;
     const gridMood = c.over && !c.won ? 'shock' : c.danger > 0.7 || c.ceilingWarning ? 'shock' : 'open';
+    // 楼上的正往下滑时，还没进窗户的部分不画
+    g.save();
+    if (this.slide > 0) {
+      g.beginPath();
+      g.rect(this.f.x, FIELD_Y, this.f.w, this.f.danger);
+      g.clip();
+      g.translate(0, -this.slide);
+    }
     for (let r = 0; r < c.grid.length; r++) {
       const row = c.grid[r];
       for (let col = 0; col < row.length; col++) {
@@ -741,6 +779,7 @@ export class BubbleGame {
         this.drawBall(g, bx, by, type, blink);
       }
     }
+    g.restore();
 
     // 飞行中的毛球
     if (c.shot) {
@@ -771,15 +810,18 @@ export class BubbleGame {
 
     this.drawLauncher(g, c);
 
-    // 残局关卡名小提示
-    if (c.mode === 'puzzle' && !this.demo) {
-      const pName = PUZZLES[(c.stage - 1) % PUZZLES.length]?.name || '';
-      text(g, `第 ${c.stage} 局 · ${pName}`, VIEW_W / 2, FIELD_Y - 1, 12, dark ? '#d5dfd9' : '#FFFDF7', {
-        stroke: dark ? '#090e0c' : INK,
-        weight: 800,
-      });
+    // 关卡名和楼上还剩多少的小提示
+    const note = c.above.length ? `楼上还有 ${c.above.length} 行` : c.stageName;
+    if (note && !this.demo) {
+      if (c.field.cols > 8) text(g, note, this.f.viewW / 2, this.f.danger + 22, 16, dark ? '#c7d0c8' : '#5B5247', { weight: 800 });
+      else {
+        text(g, note, this.f.viewW / 2, FIELD_Y - 1, 12, dark ? '#d5dfd9' : '#FFFDF7', {
+          stroke: dark ? '#090e0c' : INK,
+          weight: 800,
+        });
+      }
     }
 
-    this.fx.draw(g, FIELD_X + 6, FIELD_X + FIELD_W - 6);
+    this.fx.draw(g, this.f.x + 6, this.f.x + this.f.w - 6);
   }
 }
