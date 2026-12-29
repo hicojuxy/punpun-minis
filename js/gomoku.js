@@ -1,0 +1,779 @@
+// 胖胖五子棋：榧木棋盘、圆滚滚猫团子棋子、防误触瞄准光标与表情联动。规则与 AI 在 gomoku-core.js
+import { Gomoku, MODES, SIZE, EMPTY, PUNPUN, SESAME, STAR_POINTS } from './gomoku-core.js';
+import { INK, COATS, drawHead, drawPaw, rr, sprite, text } from './art.js';
+import { play, buzz } from './audio.js';
+import { store } from './store.js';
+import { isDark } from './theme.js';
+import { earn } from './stickers.js';
+import { clamp, clock } from './util.js';
+import { canvasPoint } from './touch.js';
+import { Fx } from './fx.js';
+
+const VIEW_W = 428;
+const VIEW_H = 504;
+const CELL = 31;
+const SPAN = (SIZE - 1) * CELL; // 372
+const BOARD_PAD = 20;
+const BOARD_W = SPAN + BOARD_PAD * 2; // 412
+const BOARD_X = (VIEW_W - BOARD_W) / 2; // 8
+const BOARD_Y = 82;
+const GRID_X = BOARD_X + BOARD_PAD; // 28
+const GRID_Y = BOARD_Y + BOARD_PAD; // 102
+
+export class GomokuGame {
+  constructor({ canvas, ui }) {
+    this.canvas = canvas;
+    this.ui = ui;
+    this.fx = new Fx();
+    this.cache = new Map();
+    this.bg = null;
+    this.pops = new Map();
+    this.aim = { x: 6, y: 6, active: false };
+    this.hover = null;
+    this.aiWait = 0;
+    this.threatened = false;
+    this.clock = 0;
+    this.ending = 0;
+    this.cellCss = CELL;
+    this.padFlags = '';
+    this.core = new Gomoku('blue');
+    this.demo = true;
+    this.seedDemo();
+    this.bindTouch();
+  }
+
+  seedDemo() {
+    for (const [x, y] of [[6, 6], [7, 6], [6, 5], [6, 7], [5, 6], [7, 5]]) {
+      this.core.place(x, y);
+    }
+    this.core.takeEvents();
+  }
+
+  get intro() {
+    const saved = Gomoku.restore(store.get('gomoku.save'));
+    return {
+      title: '胖胖五子棋',
+      lead: '乳白胖胖先手，芝麻黑猫后手。横、竖、斜任意连成五只猫团子就赢啦！',
+      modes: Object.entries(MODES).map(([id, m]) => {
+        const b = store.best(`gomoku.${id}`);
+        return { id, ...m, best: b ? `最快 ${b} 手` : 0 };
+      }),
+      resume: saved && {
+        label: `接着上次（${MODES[saved.mode].name}，第 ${saved.moves.length + 1} 手）`,
+        go: () => this.start(saved.mode, saved),
+      },
+      help: [
+        ['手机防误触', '触屏点一下空交叉点会挪动金色猫爪准星，再点同一点（或点下方「落子」按钮）才正式放猫，绝不手滑下错。'],
+        ['电脑鼠标', '鼠标移到交叉点会预览半透明猫团子，单击直接落子。'],
+        ['键盘操作', '方向键或 WASD 移动准星，空格或回车落子，Z 悔一步，H 支一招，P 暂停。'],
+        ['悔棋与支招', '下错了可点「悔一步」撤回上一轮；拿不准时点「支一招」，大胖胖会帮你标出好位置。'],
+      ],
+    };
+  }
+
+  hud = () => [['turn', '当前'], ['moves', '手数'], ['time', '用时'], ['best', '最快']];
+
+  pads = [
+    { id: 'fire', label: '落子', icon: 'paw', main: true },
+    { id: 'undo', label: '悔一步', icon: 'undo' },
+    { id: 'hint', label: '支一招', icon: 'hint' },
+  ];
+
+  start(mode, saved) {
+    this.cancelTouch?.();
+    this.demo = false;
+    this.core = saved || new Gomoku(mode);
+    if (!saved) store.del('gomoku.save');
+    this.fx.clear();
+    this.pops.clear();
+    this.hover = null;
+    this.ending = 0;
+    this.padFlags = '';
+    const last = this.core.lastMove();
+    this.aim = { x: last ? last[0] : 6, y: last ? last[1] : 6, active: !this.core.moves.length };
+    this.aiWait = this.core.isAI && this.core.turn === SESAME && !this.core.over ? 0.3 : 0;
+    this.updateThreatMood();
+    this.ui.hud(this.hud());
+    this.ui.pads(this.pads);
+    this.refresh();
+  }
+
+  pause() {
+    this.cancelTouch?.();
+    this.keep();
+  }
+
+  keep() {
+    if (this.demo) return;
+    const s = this.core.save();
+    if (s) store.set('gomoku.save', s);
+  }
+
+  layout(aw, ah, dpr) {
+    const k = Math.min(aw / VIEW_W, ah / VIEW_H, 1.55);
+    this.canvas.style.width = `${Math.floor(VIEW_W * k)}px`;
+    this.canvas.style.height = `${Math.floor(VIEW_H * k)}px`;
+    this.css = k;
+    this.cellCss = CELL * k;
+    this.k = k * dpr;
+    this.canvas.width = Math.round(VIEW_W * this.k);
+    this.canvas.height = Math.round(VIEW_H * this.k);
+    this.cache.clear();
+    this.bg = null;
+  }
+
+  canHumanAct() {
+    const c = this.core;
+    if (c.over || this.ending > 0) return false;
+    if (c.isAI && c.turn !== PUNPUN) return false;
+    return true;
+  }
+
+  coordAt(px, py) {
+    const x = Math.round((px - GRID_X) / CELL);
+    const y = Math.round((py - GRID_Y) / CELL);
+    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return null;
+    const gx = GRID_X + x * CELL;
+    const gy = GRID_Y + y * CELL;
+    if (Math.hypot(px - gx, py - gy) > CELL * 0.68) return null;
+    return { x, y };
+  }
+
+  pixelOf(x, y) {
+    return [GRID_X + x * CELL, GRID_Y + y * CELL];
+  }
+
+  commitMove(x, y) {
+    const c = this.core;
+    if (!this.canHumanAct()) return false;
+    if (c.at(x, y) !== EMPTY) {
+      this.ui.say('这里已经坐着一只猫啦');
+      return false;
+    }
+    if (!c.place(x, y)) return false;
+    this.aim = { x, y, active: false };
+    this.hover = null;
+    if (c.isAI && !c.over && c.turn === SESAME) {
+      this.aiWait = 0.28;
+    }
+    return true;
+  }
+
+  act(id, down = true) {
+    if (!down || this.core.over) return;
+    const c = this.core;
+    if (id === 'fire') {
+      if (!this.canHumanAct()) return;
+      if (!this.aim.active && c.at(this.aim.x, this.aim.y) !== EMPTY) {
+        const sug = c.chooseMove('milk', c.turn) || { x: 6, y: 6 };
+        this.aim = { x: sug.x, y: sug.y, active: true };
+        play('move');
+        this.ui.say(`准星移到第 ${sug.y + 1} 行第 ${sug.x + 1} 列，再按一次落子`);
+        return;
+      }
+      this.commitMove(this.aim.x, this.aim.y);
+      return;
+    }
+    if (id === 'undo') {
+      this.doUndo();
+      return;
+    }
+    if (id === 'hint') {
+      this.doHint();
+    }
+  }
+
+  doUndo() {
+    const c = this.core;
+    if (c.over) return;
+    this.aiWait = 0;
+    if (!c.undo()) {
+      this.ui.say('还没有可以悔的棋');
+      return;
+    }
+    play('unflag');
+    const last = c.lastMove();
+    this.aim = { x: last ? last[0] : 6, y: last ? last[1] : 6, active: false };
+    this.updateThreatMood();
+    this.keep();
+    this.refresh();
+    this.ui.say('悔了一步，重新落子吧');
+  }
+
+  doHint() {
+    const c = this.core;
+    if (!this.canHumanAct()) return;
+    const h = c.hint();
+    if (!h) return;
+    play('flag');
+    this.aim = { x: h.x, y: h.y, active: true };
+    const [px, py] = this.pixelOf(h.x, h.y);
+    this.fx.burst(px, py, '#FFD670', 10, 110);
+    this.ui.say(`胖胖建议下在第 ${h.y + 1} 行第 ${h.x + 1} 列，点落子即可放下`);
+    this.refresh();
+  }
+
+  key(code, down) {
+    const step = {
+      ArrowLeft: [-1, 0],
+      KeyA: [-1, 0],
+      ArrowRight: [1, 0],
+      KeyD: [1, 0],
+      ArrowUp: [0, -1],
+      KeyW: [0, -1],
+      ArrowDown: [0, 1],
+      KeyS: [0, 1],
+    }[code];
+
+    if (!step && !['Space', 'Enter', 'KeyZ', 'KeyH'].includes(code)) return false;
+    if (!down) return true;
+    if (code === 'KeyZ') {
+      this.doUndo();
+      return true;
+    }
+    if (code === 'KeyH') {
+      this.doHint();
+      return true;
+    }
+    if (!this.canHumanAct()) return true;
+    if (step) {
+      this.aim.x = clamp(this.aim.x + step[0], 0, SIZE - 1);
+      this.aim.y = clamp(this.aim.y + step[1], 0, SIZE - 1);
+      this.aim.active = true;
+      play('move');
+      const v = this.core.at(this.aim.x, this.aim.y);
+      const desc = v === EMPTY ? '空位' : v === PUNPUN ? '乳白胖胖' : '芝麻黑猫';
+      this.ui.say(`第 ${this.aim.y + 1} 行第 ${this.aim.x + 1} 列，${desc}`);
+      return true;
+    }
+    this.act('fire', true);
+    return true;
+  }
+
+  bindTouch() {
+    let downPt = null;
+    this.cancelTouch = () => {
+      downPt = null;
+      this.hover = null;
+    };
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.ui.running() || e.pointerType !== 'mouse') return;
+      const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
+      this.hover = this.coordAt(px, py);
+    });
+
+    this.canvas.addEventListener('pointerleave', () => {
+      this.hover = null;
+    });
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.ui.running() || e.button !== 0 || !this.canHumanAct()) return;
+      const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
+      const cell = this.coordAt(px, py);
+      if (!cell) return;
+      downPt = { id: e.pointerId, x: cell.x, y: cell.y, sx: e.clientX, sy: e.clientY, type: e.pointerType };
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (!downPt || downPt.id !== e.pointerId) return;
+      const q = downPt;
+      downPt = null;
+      if (!this.ui.running() || !this.canHumanAct()) return;
+      if (Math.hypot(e.clientX - q.sx, e.clientY - q.sy) > 14) return;
+      const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
+      const cell = this.coordAt(px, py);
+      if (!cell || cell.x !== q.x || cell.y !== q.y) return;
+
+      const twoStep = q.type !== 'mouse' || this.cellCss < 32;
+      if (!twoStep) {
+        this.commitMove(cell.x, cell.y);
+        return;
+      }
+
+      // 触屏两步防误触：点空位先移动猫爪准星，再点同一格确认落子
+      if (this.core.at(cell.x, cell.y) !== EMPTY) {
+        this.aim = { x: cell.x, y: cell.y, active: true };
+        play('move');
+        this.ui.say('这里已经有棋子了，点旁边的空位试试');
+        return;
+      }
+      if (this.aim.active && this.aim.x === cell.x && this.aim.y === cell.y) {
+        this.commitMove(cell.x, cell.y);
+      } else {
+        this.aim = { x: cell.x, y: cell.y, active: true };
+        play('move');
+        buzz(5);
+        this.ui.say(`已瞄准第 ${cell.y + 1} 行第 ${cell.x + 1} 列，再点一次落子`);
+      }
+    });
+
+    this.canvas.addEventListener('pointercancel', () => {
+      downPt = null;
+    });
+  }
+
+  updateThreatMood() {
+    const c = this.core;
+    this.threatened = !c.over && c.hasUrgentThreat(PUNPUN);
+  }
+
+  frame(dt, running) {
+    this.clock += dt;
+    this.fx.tick(dt);
+    for (const [k, t] of this.pops) {
+      if (t + dt >= 0.24) this.pops.delete(k);
+      else this.pops.set(k, t + dt);
+    }
+
+    if (running) {
+      this.core.tick(dt);
+      if (this.aiWait > 0 && !this.core.over) {
+        this.aiWait -= dt;
+        if (this.aiWait <= 0) {
+          this.core.aiMove();
+        }
+      }
+    }
+
+    this.handle(this.core.takeEvents());
+    if (this.ending > 0 && (this.ending -= dt) <= 0) this.finish();
+    if (running) this.refresh();
+    this.draw();
+  }
+
+  handle(events) {
+    const c = this.core;
+    for (const e of events) {
+      if (e.t === 'place') {
+        play('stone');
+        buzz(8);
+        this.pops.set(e.y * SIZE + e.x, 0);
+        this.updateThreatMood();
+        if (!c.over) this.keep();
+      }
+      if (e.t === 'win') {
+        const humanWon = c.mode === 'duo' || e.winner === PUNPUN;
+        play(humanWon ? 'win' : 'over');
+        buzz(humanWon ? [20, 30, 45] : 30);
+        this.fx.shake = 0.28;
+        for (const [wx, wy] of e.winLine) {
+          const [px, py] = this.pixelOf(wx, wy);
+          this.fx.burst(px, py, ['#FFD670', '#FFA9A3', '#8FD9C6'], 9, 155);
+        }
+        const label = e.winner === PUNPUN ? '乳白胖胖连成五子！' : c.mode === 'duo' ? '芝麻黑猫连成五子！' : '被对手连成五子啦！';
+        this.fx.word('五子连珠！', VIEW_W / 2, BOARD_Y + 46, { size: 30, color: '#FFD670', life: 1.5 });
+        this.ui.say(label);
+        this.ending = 1.45;
+      }
+      if (e.t === 'draw') {
+        play('level');
+        this.fx.word('棋逢对手平局！', VIEW_W / 2, BOARD_Y + 46, { size: 26, color: '#9FE3D8', life: 1.5 });
+        this.ui.say('棋盘坐满啦，平局收场');
+        this.ending = 1.3;
+      }
+    }
+  }
+
+  refresh() {
+    const c = this.core;
+    const canUndo = !c.over && (c.isAI ? c.moves.length >= (c.turn === SESAME ? 1 : 2) : c.moves.length >= 1);
+    const canAct = this.canHumanAct();
+    const aimReady = canAct && c.at(this.aim.x, this.aim.y) === EMPTY;
+    const flags = `${canUndo}/${canAct}/${aimReady}`;
+    if (flags !== this.padFlags) {
+      this.padFlags = flags;
+      this.ui.pad('undo', { off: !canUndo });
+      this.ui.pad('hint', { off: !canAct });
+      this.ui.pad('fire', { off: !canAct, on: aimReady && this.aim.active });
+    }
+
+    const turnName = c.over
+      ? c.draw
+        ? '平局'
+        : c.winner === PUNPUN
+          ? '胖胖胜'
+          : '黑猫胜'
+      : c.turn === PUNPUN
+        ? '胖胖'
+        : c.isAI
+          ? '思考中'
+          : '黑猫';
+    this.ui.set('turn', turnName);
+    this.ui.set('moves', `${c.moves.length} 手`);
+    this.ui.set('time', clock(c.time));
+    const b = store.best(`gomoku.${c.mode}`);
+    this.ui.set('best', b ? `${b} 手` : '还没有');
+  }
+
+  finish() {
+    const c = this.core;
+    store.del('gomoku.save');
+    const won = (c.mode === 'duo' ? c.winner > 0 : c.winner === PUNPUN) ? 1 : 0;
+    const beatHard = c.mode === 'punpun' && c.winner === PUNPUN ? 1 : 0;
+    const winMoves = won ? c.movesOf(c.winner) : 0;
+    const fresh = Boolean(won) && store.record(`gomoku.${c.mode}`, winMoves, true);
+    const got = earn({ add: { gomokuWins: won, gomokuHard: beatHard } });
+
+    const title = c.draw
+      ? '坐满一棋盘，平分秋色！'
+      : c.mode === 'duo'
+        ? c.winner === PUNPUN
+          ? '乳白胖胖五子连珠！'
+          : '芝麻黑猫五子连珠！'
+        : won
+          ? '漂亮！五只胖胖排排坐！'
+          : '喵呜，被抢先连成五只啦';
+
+    this.ui.result({
+      title,
+      record: fresh,
+      win: Boolean(won || c.draw),
+      rows: [
+        ['胜方手数', c.draw ? '平局' : `${c.movesOf(c.winner)} 手`],
+        ['总手数', `${c.moves.length} 手`],
+        ['对局用时', clock(c.time, true)],
+        ['支招 / 悔棋', `${c.hints} / ${c.undos} 次`],
+      ],
+      stickers: got,
+      again: () => this.start(c.mode),
+    });
+  }
+
+  stoneSprite(who, mood) {
+    const key = `st:${who}:${mood}:${isDark() ? 'd' : 'l'}`;
+    if (!this.cache.has(key)) {
+      const coat = who === PUNPUN ? 'punpun' : 'sesame';
+      this.cache.set(
+        key,
+        sprite(36, 36, this.k, (g) => {
+          // 棋子投影
+          g.beginPath();
+          g.arc(1, 2.2, 13.6, 0, Math.PI * 2);
+          g.fillStyle = 'rgba(15,12,8,.28)';
+          g.fill();
+
+          // 温润玉石底托让黑白双猫在日夜棋盘上都泾渭分明
+          g.beginPath();
+          g.arc(0, 0.5, 13.6, 0, Math.PI * 2);
+          g.fillStyle = who === PUNPUN ? '#FFFDF6' : '#322E40';
+          g.fill();
+          g.strokeStyle = who === PUNPUN ? '#523722' : isDark() ? '#C9C1D8' : '#1B1726';
+          g.lineWidth = 2;
+          g.stroke();
+
+          // 圆滚滚猫头团子
+          g.save();
+          g.translate(0, 1.2);
+          drawHead(g, 11.2, coat, mood);
+          g.restore();
+        }),
+      );
+    }
+    return this.cache.get(key);
+  }
+
+  paintBg() {
+    const dark = isDark();
+    const edge = dark ? '#080d0b' : INK;
+    this.bg = sprite(VIEW_W, VIEW_H, this.k, (g) => {
+      g.translate(-VIEW_W / 2, -VIEW_H / 2);
+
+      // 顶部状态席桌面底色
+      g.fillStyle = dark ? '#161f1c' : '#F6EFE0';
+      g.fillRect(0, 0, VIEW_W, VIEW_H);
+
+      // 榧木棋盘外框硬阴影
+      rr(g, BOARD_X + 2, BOARD_Y + 4, BOARD_W, BOARD_W, 14);
+      g.fillStyle = dark ? 'rgba(0,0,0,.45)' : 'rgba(30,42,36,.22)';
+      g.fill();
+
+      // 榧木棋盘主体（日间温润金榧木，夜间护眼深胡桃暖木）
+      rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
+      const wood = g.createLinearGradient(BOARD_X, BOARD_Y, BOARD_X + BOARD_W, BOARD_Y + BOARD_W);
+      wood.addColorStop(0, dark ? '#3e2f21' : '#ECC68E');
+      wood.addColorStop(0.5, dark ? '#35271b' : '#E2B679');
+      wood.addColorStop(1, dark ? '#2c2016' : '#D1A061');
+      g.fillStyle = wood;
+      g.fill();
+
+      // 细腻木纹
+      g.save();
+      g.clip();
+      g.strokeStyle = dark ? 'rgba(15,10,6,.26)' : 'rgba(130,78,30,.12)';
+      g.lineWidth = 2;
+      for (let i = 0; i < 16; i++) {
+        const y = BOARD_Y + 14 + i * 26;
+        g.beginPath();
+        g.moveTo(BOARD_X, y);
+        g.quadraticCurveTo(VIEW_W * 0.5, y + (i % 2 ? 6 : -6), BOARD_X + BOARD_W, y);
+        g.stroke();
+      }
+      g.restore();
+
+      rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
+      g.strokeStyle = edge;
+      g.lineWidth = 3;
+      g.stroke();
+
+      // 13×13 经纬网格线
+      const lineCol = dark ? 'rgba(238,220,190,.42)' : 'rgba(48,32,16,.68)';
+      g.strokeStyle = lineCol;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      for (let i = 0; i < SIZE; i++) {
+        const p = i * CELL;
+        g.moveTo(GRID_X + p, GRID_Y);
+        g.lineTo(GRID_X + p, GRID_Y + SPAN);
+        g.moveTo(GRID_X, GRID_Y + p);
+        g.lineTo(GRID_X + SPAN, GRID_Y + p);
+      }
+      g.stroke();
+
+      // 外围加粗框线更有传统棋盘质感
+      g.strokeStyle = dark ? 'rgba(245,228,198,.62)' : 'rgba(48,32,16,.88)';
+      g.lineWidth = 2.2;
+      g.strokeRect(GRID_X, GRID_Y, SPAN, SPAN);
+
+      // 五颗星位（天元 + 四角星）
+      g.fillStyle = dark ? '#EAD4AE' : '#3A2613';
+      for (const [sx, sy] of STAR_POINTS) {
+        g.beginPath();
+        g.arc(GRID_X + sx * CELL, GRID_Y + sy * CELL, sx === 6 && sy === 6 ? 4.2 : 3.4, 0, Math.PI * 2);
+        g.fill();
+      }
+    });
+  }
+
+  drawBanner(g) {
+    const c = this.core;
+    const dark = isDark();
+    const edge = dark ? '#080d0b' : INK;
+    const cardBg = dark ? '#202b27' : '#FFFDF7';
+
+    // 顶部对战横幅卡片
+    rr(g, BOARD_X, 10, BOARD_W, 62, 13);
+    g.fillStyle = cardBg;
+    g.fill();
+    g.strokeStyle = edge;
+    g.lineWidth = 2.6;
+    g.stroke();
+
+    // 左侧：先手乳白胖胖
+    const p1Turn = !c.over && c.turn === PUNPUN;
+    const p1Mood = c.over ? (c.winner === PUNPUN ? 'happy' : c.draw ? 'open' : 'shock') : p1Turn ? 'open' : 'sleep';
+    if (p1Turn) {
+      rr(g, BOARD_X + 6, 16, 126, 50, 10);
+      g.fillStyle = dark ? 'rgba(255,214,112,.14)' : '#FFF3CC';
+      g.fill();
+    }
+    g.save();
+    g.translate(BOARD_X + 32, 43);
+    drawHead(g, 16, 'punpun', p1Mood);
+    g.restore();
+    text(g, '乳白胖胖', BOARD_X + 86, 33, 13, dark ? '#EFE8D8' : INK, { weight: 800 });
+    text(g, `${c.movesOf(PUNPUN)} 子`, BOARD_X + 86, 51, 11.5, dark ? '#98a69e' : '#6a7266', { weight: 700 });
+
+    // 右侧：对手猫头像（随战局实时变换表情！）
+    const p2Turn = !c.over && c.turn === SESAME;
+    const oppCoat = MODES[c.mode].coat || 'sesame';
+    const oppName = { milk: '小奶猫', blue: '蓝猫棋友', punpun: '黑猫宗师', duo: '芝麻黑猫' }[c.mode];
+    const p2Mood = c.over
+      ? c.winner === SESAME
+        ? 'happy'
+        : c.draw
+          ? 'open'
+          : 'shock'
+      : this.threatened
+        ? 'shock'
+        : p2Turn
+          ? 'open'
+          : this.clock % 4.5 < 0.18
+            ? 'sleep'
+            : 'open';
+
+    if (p2Turn) {
+      rr(g, BOARD_X + BOARD_W - 132, 16, 126, 50, 10);
+      g.fillStyle = dark ? 'rgba(143,217,198,.14)' : '#E7F6F0';
+      g.fill();
+    }
+    g.save();
+    g.translate(BOARD_X + BOARD_W - 32, 43);
+    drawHead(g, 16, oppCoat, p2Mood);
+    g.restore();
+    text(g, oppName, BOARD_X + BOARD_W - 86, 33, 13, dark ? '#EFE8D8' : INK, { weight: 800 });
+    text(g, `${c.movesOf(SESAME)} 子`, BOARD_X + BOARD_W - 86, 51, 11.5, dark ? '#98a69e' : '#6a7266', { weight: 700 });
+
+    // 中间回合状态胶囊
+    const badge = c.over
+      ? c.draw
+        ? '握手言和'
+        : c.winner === PUNPUN
+          ? '胖胖获胜！'
+          : `${oppName}胜！`
+      : p1Turn
+        ? c.isAI
+          ? '轮到你落子'
+          : '胖胖落子'
+        : c.isAI
+          ? '思考中…'
+          : '黑猫落子';
+
+    rr(g, VIEW_W / 2 - 54, 25, 108, 32, 16);
+    g.fillStyle = c.over ? '#FFD670' : p1Turn ? (dark ? '#2d3f38' : '#F4E6C8') : dark ? '#2f3848' : '#E3EAF4';
+    g.fill();
+    g.strokeStyle = edge;
+    g.lineWidth = 2;
+    g.stroke();
+    text(g, badge, VIEW_W / 2, 41, 13, c.over ? INK : dark ? '#F3EDE0' : INK, { weight: 900 });
+  }
+
+  draw() {
+    if (!this.k) return;
+    if (!this.bg) this.paintBg();
+    const g = this.canvas.getContext('2d');
+    const c = this.core;
+    const dark = isDark();
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.bg, 0, 0);
+
+    const [sx, sy] = this.fx.offset(this.ui.calm);
+    g.setTransform(this.k, 0, 0, this.k, sx * this.k, sy * this.k);
+
+    this.drawBanner(g);
+
+    const winSet = new Set(c.winLine.map(([x, y]) => y * SIZE + x));
+
+    // 1. 获胜五子连线金光带
+    if (c.winLine.length >= 2) {
+      const [x0, y0] = this.pixelOf(...c.winLine[0]);
+      const [x1, y1] = this.pixelOf(...c.winLine[c.winLine.length - 1]);
+      g.save();
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(255,214,112,.55)';
+      g.lineWidth = 18;
+      g.stroke();
+      g.strokeStyle = '#FFD670';
+      g.lineWidth = 6;
+      g.stroke();
+      g.restore();
+    }
+
+    // 2. 支一招推荐点位闪烁鱼光环
+    if (c.lastHint && !c.over && c.at(c.lastHint.x, c.lastHint.y) === EMPTY) {
+      const [hx, hy] = this.pixelOf(c.lastHint.x, c.lastHint.y);
+      const pulse = this.ui.calm ? 1 : 0.88 + Math.sin(this.clock * 6) * 0.14;
+      g.save();
+      g.translate(hx, hy);
+      g.scale(pulse, pulse);
+      g.beginPath();
+      g.arc(0, 0, 15, 0, Math.PI * 2);
+      g.fillStyle = dark ? 'rgba(143,217,198,.26)' : 'rgba(110,196,183,.32)';
+      g.fill();
+      g.strokeStyle = '#2A9D8F';
+      g.lineWidth = 2.6;
+      g.setLineDash([4, 3]);
+      g.stroke();
+      g.restore();
+    }
+
+    // 3. 桌面鼠标悬停半透明猫团子预览
+    if (this.hover && !this.demo && this.canHumanAct() && c.at(this.hover.x, this.hover.y) === EMPTY) {
+      const [hx, hy] = this.pixelOf(this.hover.x, this.hover.y);
+      g.save();
+      g.globalAlpha = 0.48;
+      g.drawImage(this.stoneSprite(c.turn, 'open'), hx - 18, hy - 18, 36, 36);
+      g.restore();
+    }
+
+    // 4. 棋盘上已落下的所有圆滚滚猫团子
+    const last = c.lastMove();
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const idx = y * SIZE + x;
+        const who = c.board[idx];
+        if (!who) continue;
+        const [px, py] = this.pixelOf(x, y);
+        const isWin = winSet.has(idx);
+        const mood = isWin ? 'happy' : c.over && c.winner && c.winner !== who ? 'shock' : 'open';
+        const popT = this.pops.get(idx);
+        const scale = popT !== undefined && !this.ui.calm ? 0.72 + Math.sin(Math.min(1, popT / 0.24) * Math.PI * 0.75) * 0.36 : 1;
+
+        g.save();
+        g.translate(px, py);
+        if (scale !== 1) g.scale(scale, scale);
+
+        if (isWin) {
+          g.beginPath();
+          g.arc(0, 0.5, 16.5, 0, Math.PI * 2);
+          g.fillStyle = 'rgba(255,214,112,.45)';
+          g.fill();
+          g.strokeStyle = '#FFD670';
+          g.lineWidth = 2.8;
+          g.stroke();
+        }
+
+        g.drawImage(this.stoneSprite(who, mood), -18, -18, 36, 36);
+
+        // 最新一手小红领结圆点标记
+        if (last && last[0] === x && last[1] === y && !isWin) {
+          g.beginPath();
+          g.arc(10.5, -10.5, 4.2, 0, Math.PI * 2);
+          g.fillStyle = '#FF6B6B';
+          g.fill();
+          g.strokeStyle = '#FFFDF7';
+          g.lineWidth = 1.6;
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+
+    // 5. 触屏 / 键盘金色猫爪瞄准准星（防误触核心交互反馈）
+    if (!this.demo && this.aim.active && this.canHumanAct()) {
+      const [ax, ay] = this.pixelOf(this.aim.x, this.aim.y);
+      const empty = c.at(this.aim.x, this.aim.y) === EMPTY;
+      const breath = this.ui.calm ? 0 : Math.sin(this.clock * 7) * 1.5;
+      g.save();
+      g.translate(ax, ay);
+      if (empty) {
+        g.globalAlpha = 0.38;
+        g.drawImage(this.stoneSprite(c.turn, 'open'), -18, -18, 36, 36);
+        g.globalAlpha = 1;
+        drawPaw(g, 13, dark ? 'rgba(255,214,112,.78)' : 'rgba(215,130,35,.72)');
+      }
+      const b = 15 + breath;
+      const len = 5.5;
+      g.strokeStyle = INK;
+      g.lineWidth = 4.2;
+      g.lineCap = 'round';
+      this.aimCorners(g, b, len);
+      g.strokeStyle = empty ? '#FFD670' : '#FF8A80';
+      g.lineWidth = 2.2;
+      this.aimCorners(g, b, len);
+      g.restore();
+    }
+
+    this.fx.draw(g, BOARD_X + 10, BOARD_X + BOARD_W - 10);
+  }
+
+  aimCorners(g, b, len) {
+    g.beginPath();
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        g.moveTo(sx * b, sy * (b - len));
+        g.lineTo(sx * b, sy * b);
+        g.lineTo(sx * (b - len), sy * b);
+      }
+    }
+    g.stroke();
+  }
+}

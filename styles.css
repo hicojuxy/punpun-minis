@@ -233,8 +233,28 @@ svg.i {
 #book .got .seal { background: var(--amber); border: 2.5px solid var(--edge); box-shadow: 2px 2px 0 var(--edge); }
 #book .got[data-game="slice"] .seal { background: #8fd3bd; }
 #book .got[data-game="mines"] .seal { background: #f4b7b0; }
+#book .got[data-game="snake"] .seal { background: #b9dfa8; }
+#book .got[data-game="merge2048"] .seal { background: #ffd87a; }
+#book .got[data-game="brick"] .seal { background: #f6b59d; }
+#book .got[data-game="sokoban"] .seal { background: #e8c48e; }
+#book .got[data-game="whack"] .seal { background: #f5c3a8; }
+#book .got[data-game="bubble"] .seal { background: #a8dce7; }
+#book .got[data-game="jump"] .seal { background: #a3e0cb; }
+#book .got[data-game="match"] .seal { background: #b8d0eb; }
+#book .got[data-game="pinball"] .seal { background: #96d1b6; }
+#book .got[data-game="gomoku"] .seal { background: #d6c3a5; }
 :root[data-theme="dark"] #book .got[data-game="slice"] .seal { background: #488c77; }
 :root[data-theme="dark"] #book .got[data-game="mines"] .seal { background: #a8645e; }
+:root[data-theme="dark"] #book .got[data-game="snake"] .seal { background: #4d7a42; }
+:root[data-theme="dark"] #book .got[data-game="merge2048"] .seal { background: #a87b24; }
+:root[data-theme="dark"] #book .got[data-game="brick"] .seal { background: #9c5642; }
+:root[data-theme="dark"] #book .got[data-game="sokoban"] .seal { background: #8c6838; }
+:root[data-theme="dark"] #book .got[data-game="whack"] .seal { background: #945d44; }
+:root[data-theme="dark"] #book .got[data-game="bubble"] .seal { background: #3b7685; }
+:root[data-theme="dark"] #book .got[data-game="jump"] .seal { background: #3b7c68; }
+:root[data-theme="dark"] #book .got[data-game="match"] .seal { background: #45688f; }
+:root[data-theme="dark"] #book .got[data-game="pinball"] .seal { background: #366e56; }
+:root[data-theme="dark"] #book .got[data-game="gomoku"] .seal { background: #6e5c42; }
 #book .got .seal img { opacity: 1; filter: none; }
 #book b { display: block; font-size: 15px; line-height: 1.3; }
 #book span { display: block; font-size: 13px; line-height: 1.4; color: var(--soft); }
@@ -529,7 +549,7 @@ body.playing {
   #hud dd { font-size: 16px; }
   #hud svg { width: 18px; margin: 0; }
   #stage { grid-area: 1 / 2 / 4 / 3; height: 100%; }
-  #game[data-id="blocks"] #pads, #game[data-id="mines"] #pads {
+  #pads:not(:empty) {
     grid-area: 1 / 3 / 4 / 4; display: grid;
     grid-template-columns: repeat(2, clamp(56px, 9vw, 78px));
     grid-template-areas: none; align-content: center; width: auto;
@@ -537,7 +557,7 @@ body.playing {
   #pads button[data-pad] { grid-area: auto; min-height: clamp(44px, 14dvh, 59px); padding: 2px; }
   #pads button[data-pad="drop"] { grid-row: 4 / 5; grid-column: 1 / -1; }
   #pads [data-pad="drop"] svg { width: 21px; height: 21px; }
-  #game[data-id="mines"] #pads { grid-template-columns: minmax(74px, 11vw); }
+  #game[data-id="mines"] #pads, #game[data-id="jump"] #pads, #game[data-id="match"] #pads, #game[data-id="brick"] #pads, #game[data-id="pinball"] #pads, #game[data-id="gomoku"] #pads { grid-template-columns: minmax(74px, 11vw); }
   #panel { padding: calc(10px + var(--safe-top)) max(16px, var(--safe-right)) calc(16px + var(--safe-bottom)) calc(174px + var(--safe-left)); }
   .sheet { padding: 12px 14px; }
   .sheet h2 { font-size: 22px; }

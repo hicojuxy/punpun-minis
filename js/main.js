@@ -1,4 +1,4 @@
-// 首页和三个游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
+// 首页和十三款小游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
 import { play, toggleMute, muted } from './audio.js';
 import { store } from './store.js';
 import { applyTheme, isDark, toggleTheme } from './theme.js';
@@ -8,12 +8,32 @@ import { drawPoster, drawThumb, moodURL, renderBook } from './home.js';
 import { BlocksGame } from './blocks.js';
 import { SliceGame } from './slice.js';
 import { MinesGame } from './mines.js';
+import { SnakeGame } from './snake.js';
+import { Merge2048Game } from './merge2048.js';
+import { BrickGame } from './brick.js';
+import { SokobanGame } from './sokoban.js';
+import { WhackGame } from './whack.js';
+import { BubbleGame } from './bubble.js';
+import { JumpGame } from './jump.js';
+import { MatchGame } from './match.js';
+import { PinballGame } from './pinball.js';
+import { GomokuGame } from './gomoku.js';
 
 const $ = (id) => document.getElementById(id);
 const GAMES = {
   blocks: { name: '俄罗斯胖胖块', make: BlocksGame, line: '长条猫往下掉，排满一行就挪走。', best: () => store.best('blocks.classic') && `经典最高 ${store.best('blocks.classic')} 分` },
   slice: { name: '胖胖切西瓜', make: SliceGame, line: '一刀切开飞起来的瓜，别碰到胖胖。', best: () => store.best('slice.classic') && `经典最高 ${store.best('slice.classic')} 分` },
   mines: { name: '胖胖扫雷', make: MinesGame, line: '他们都在被窝里睡觉，小声一点。', best: () => store.best('mines.small') && `小窝最快 ${clock(store.best('mines.small'), true)}` },
+  snake: { name: '贪吃长胖胖', make: SnakeGame, line: '闻着小鱼干越吃越长，别咬到自己的尾巴。', best: () => store.best('snake.classic') && `经典最高 ${store.best('snake.classic')} 分` },
+  merge2048: { name: '2048 揣手胖', make: Merge2048Game, line: '垫子上滑一滑，从鱼干一路合出大胖胖。', best: () => store.best('merge2048.classic') && `经典最高 ${store.best('merge2048.classic')} 分` },
+  brick: { name: '胖胖打砖块', make: BrickGame, line: '拿软肚皮弹起毛线球，撞开货架上的纸箱。', best: () => store.best('brick.classic') && `拆家最高 ${store.best('brick.classic')} 分` },
+  sokoban: { name: '胖胖推纸箱', make: SokobanGame, line: '把快递纸箱都推到晒得到太阳的地毯上。', best: () => store.best('sokoban.tour') && `已推完 ${store.best('sokoban.tour')} 关` },
+  whack: { name: '纸箱拍胖胖', make: WhackGame, line: '用逗猫棒轻点偷鱼干的小猫，别吵醒胖胖。', best: () => store.best('whack.classic') && `一分钟 ${store.best('whack.classic')} 分` },
+  bubble: { name: '胖胖泡泡龙', make: BubbleGame, line: '窗台瞄准弹射猫球，震落整串毛球进猫碗。', best: () => store.best('bubble.classic') && `清顶最高 ${store.best('bubble.classic')} 分` },
+  jump: { name: '胖胖跳猫爬架', make: JumpGame, line: '踩着踏板、软垫和扫地机一路跳上云端。', best: () => store.best('jump.classic') && `最高跳到 ${store.best('jump.classic')} 米` },
+  match: { name: '胖胖消消乐', make: MatchGame, line: '交换零食凑出激光逗猫棒与彩虹猫罐头。', best: () => (store.best('match.moves') || store.best('match.timed')) && `最高 ${Math.max(store.best('match.moves'), store.best('match.timed'))} 分` },
+  pinball: { name: '胖胖弹珠台', make: PinballGame, line: '拍动猫爪挡板撞肚皮，点亮鱼灯双球狂欢。', best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
+  gomoku: { name: '胖胖五子棋', make: GomokuGame, line: '乳白胖胖对阵芝麻黑猫，先连五只就赢。', best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
 };
 
 const P = {
@@ -25,6 +45,7 @@ const P = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   drop: '<path d="M12 3v11M6 9l6 6 6-6M5 20h14"/>',
   turn: '<path d="M19 12a7 7 0 11-2.2-5.1M19 3v5h-5"/>',
@@ -36,6 +57,11 @@ const P = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   heart: '<path d="M12 20C5 15 3 11.5 4.5 8 6 5 10 5 12 8.5 14 5 18 5 19.5 8 21 11.5 19 15 12 20z"/>',
+  undo: '<path d="M9 7L4 12l5 5M4 12h11a4.5 4.5 0 010 9h-3"/>',
+  retry: '<path d="M4 12a8 8 0 102.3-5.6L4 8.5M4 4v4.5h4.5"/>',
+  fire: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/>',
+  hint: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.7.6 1.2 1.4 1.3 2.1h4.4c.1-.7.6-1.5 1.3-2.1A6 6 0 0012 3z"/>',
+  paw: '<circle cx="6.8" cy="9.2" r="1.6"/><circle cx="10.2" cy="6.6" r="1.6"/><circle cx="13.8" cy="6.6" r="1.6"/><circle cx="17.2" cy="9.2" r="1.6"/><path d="M8 15.5c0-2.4 1.8-3.8 4-3.8s4 1.4 4 3.8c0 1.7-1.5 2.8-4 2.8s-4-1.1-4-2.8z"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -184,7 +210,7 @@ function pause() {
   game.pause();
   sheet(`<h2 id="sheetTitle">先歇一会儿</h2>${helpHTML(game.intro.help, false)}`, [
     { label: '接着玩', go: true, fn: resume },
-    { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core.mode)) },
+    { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
     { label: '换个玩法', fn: menu },
     { label: '回到首页', href: '#home' },
   ]);
@@ -364,9 +390,9 @@ function releasePad(pointerId) {
 }
 
 // 按钮捕获了触点，拇指滑到相邻方向键时事件仍会发到原按钮。
-const isDirection = (b) => b?.dataset.pad === 'left' || b?.dataset.pad === 'right';
+const isDirection = (b) => ['left', 'right', 'up', 'down'].includes(b?.dataset.pad);
 pads.addEventListener('pointermove', (e) => {
-  if (id !== 'blocks' || state !== 'play') return;
+  if (state !== 'play') return;
   const current = downPads.get(e.pointerId);
   if (!isDirection(current)) return;
   const next = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pad]');

@@ -1,14 +1,26 @@
 // 将同一份源码打包成单文件版。无第三方运行时，离线打开无需本机服务器。
-import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
-const bundle = async (entry) => (await build({
-  entryPoints: [entry], write: false, bundle: true, minify: true,
-  target: 'es2020', charset: 'utf8', legalComments: 'none',
-})).outputFiles[0].text;
+
+async function bundle(entry) {
+  try {
+    const { build } = await import('esbuild');
+    return (await build({
+      entryPoints: [entry], write: false, bundle: true, minify: true,
+      target: 'es2020', charset: 'utf8', legalComments: 'none',
+    })).outputFiles[0].text;
+  } catch (err) {
+    const localBin = process.env.ESBUILD_BINARY_PATH;
+    if (!localBin || !existsSync(localBin)) throw err;
+    return execFileSync(localBin, [
+      entry, '--bundle', '--minify', '--target=es2020', '--charset=utf8', '--legal-comments=none',
+    ], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  }
+}
 const [css, js] = await Promise.all([bundle('styles.css'), bundle('js/main.js')]);
 const inline = (path, type) => 'data:' + type + ';base64,' + readFileSync(path).toString('base64');
 const content = readFileSync('index.html', 'utf8')
