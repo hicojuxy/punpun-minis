@@ -58,7 +58,7 @@ export class VigilGame extends CardTable {
         ['四种花色', '爪印打对手；毛线织一道墙，挡这回合的伤害；月亮给对手催眠，攒满就睡过去一回合，还能抽 1 张；小鱼回胆量，每关只能吃一次。'],
         ['伙伴牌', '小奶猫 J 接谁都行，再抽 1 张；蓝猫 Q 多给 1 点力气；大胖胖 K 分量最重，不接的时候要花 2 点。'],
         ['两关之间', '挑一张新牌，再选打盹、梳毛或断舍离。梳毛能把牌的点数改大或改小 1，让牌组更容易接上。'],
-        ['操作', '点一下牌看说明，再点一次打出去，也可以往上拖。键盘用左右键选、空格出牌、E 结束、V 看牌组。'],
+        ['操作', '点一下牌看说明，再点一次打出去，也可以往上拖。用鼠标时，移上去看说明，单击打出。键盘用左右键选、空格出牌、E 结束、V 看牌组。'],
       ],
     };
   }
@@ -171,18 +171,29 @@ export class VigilGame extends CardTable {
     this.hit(px, py)?.fn?.();
   }
 
+  // 鼠标移上去就看得到说明，单击直接打出
   over(px, py) {
-    this.hover = this.mine ? this.cardAt(px, py) : -1;
+    const i = this.mine ? this.cardAt(px, py) : -1;
+    if (i === this.hover) return;
+    this.hover = i;
+    const c = this.core.hand[i];
+    if (c) {
+      this.sel = null;
+      this.choose(c, true);
+    } else if (this.mine) {
+      this.sel = null;
+      this.note = '';
+    }
   }
 
   drop() {
     this.grab = null;
   }
 
-  choose(c) {
+  choose(c, quiet = false) {
     if (this.sel === c.id) return;
     this.sel = c.id;
-    play('move');
+    if (!quiet) play('move');
     const v = this.core.look(c);
     this.say(v.ok ? `${v.text}${v.link ? '（接上了，不花力气）' : v.cost > 1 ? `（花 ${v.cost} 点力气）` : ''}` : `${v.text}（力气不够了）`, 99);
   }
