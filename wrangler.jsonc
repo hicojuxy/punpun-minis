@@ -2,7 +2,7 @@
   // 只有五子棋联机的后台，页面仍然由 GitHub Pages 发
   "name": "punpun-gomoku",
   "main": "server/cloudflare.js",
-  "compatibility_date": "2026-10-01",
+  "compatibility_date": "2026-08-01",
   "workers_dev": false,
   "routes": [{ "pattern": "gomoku.punpunmaau.com", "custom_domain": true }],
   "durable_objects": { "bindings": [{ "name": "HALL", "class_name": "GomokuHall" }] },

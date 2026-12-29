@@ -47,6 +47,10 @@ export class GomokuHall extends DurableObject {
 
   webSocketClose(ws) {
     this.hall.leave(this.of(ws));
+    // 回一个关闭，对方才算关完，能马上重连
+    try {
+      ws.close(1000);
+    } catch (_) {}
   }
 
   webSocketError(ws) {
