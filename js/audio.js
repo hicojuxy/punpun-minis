@@ -1,8 +1,10 @@
-// 音效全部现场合成，没有音频文件
+// 音效都是现场合成的，只有扫雷里被踩醒的那声喵是胖胖的真声
 import { store } from './store.js';
+import { MEOW } from './voice.js';
 
 let ctx = null;
 let out = null;
+let voice = null; // 解码好的真猫叫
 let lastTick = 0;
 export let muted = !!store.get('muted', false);
 
@@ -20,6 +22,7 @@ function ready() {
       out = ctx.createGain();
       out.gain.value = 0.8;
       out.connect(comp).connect(ctx.destination);
+      ctx.decodeAudioData(Uint8Array.from(atob(MEOW), (c) => c.charCodeAt(0)).buffer, (b) => { voice = b; }, () => {});
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return true;
@@ -88,6 +91,20 @@ function meow(pitch = 1, at = 0, angry = false) {
   o.stop(t + len + 0.02);
 }
 
+// 踩醒胖胖：放两声真的喵喵。还没解码好就先用合成的顶上
+function realMeow() {
+  if (!voice) {
+    meow(1.15, 0, true);
+    return;
+  }
+  const src = ctx.createBufferSource();
+  const g = ctx.createGain();
+  src.buffer = voice;
+  g.gain.value = 0.6;
+  src.connect(g).connect(out);
+  src.start();
+}
+
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760];
 const note = (i) => SCALE[Math.min(SCALE.length - 1, Math.max(0, i))];
 
@@ -108,6 +125,7 @@ const FX = {
   miss: () => tone(300, 150, 0.25, { vol: 0.26, type: 'sine' }),
   ice: () => [9, 7, 5].forEach((i, k) => tone(note(i), note(i) * 0.98, 0.4, { vol: 0.18, type: 'sine', at: k * 0.08 })),
   angry: () => { meow(1.15, 0, true); noise(0.3, 3200, 0.12, 0.1); },
+  woken: () => realMeow(),
   meow: () => meow(1.12),
   open: () => tone(480, 640, 0.05, { vol: 0.16 }),
   spread: (n = 6) => { for (let i = 0; i < Math.min(6, n); i++) tone(note(i), note(i), 0.1, { vol: 0.16, at: i * 0.03 }); },

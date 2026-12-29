@@ -298,7 +298,7 @@ export class MinesGame {
     this.animate(i, list);
     if (c.state === 'lost') {
       const [x, y] = this.mid(c.woke);
-      play('angry');
+      play('woken');
       buzz([50, 40, 80]);
       this.fx.shake = 0.9;
       this.fx.word('喵！！', x, y - this.cell, { size: 34, color: '#FF9C8A', life: 1.5 });
