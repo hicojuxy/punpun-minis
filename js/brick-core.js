@@ -9,9 +9,9 @@ export const WALL_T = 12;
 
 export const PADDLE_Y = 546;
 export const PADDLE_H = 24;
-export const PADDLE_BASE_W = 92;
-export const PADDLE_WIDE_W = 138;
-export const PADDLE_SPEED = 430;
+export const PADDLE_BASE_W = 104;
+export const PADDLE_WIDE_W = 152;
+export const PADDLE_SPEED = 460;
 export const WHISKER_Y = 504;
 
 export const BALL_R = 8;
@@ -112,7 +112,7 @@ export const STAGES = [
 const CHAR_TYPE = { B: 'box', T: 'tin', G: 'gold', P: 'pillar' };
 const MAX_BALLS = 6;
 const SUB_DT = 0.0075;
-const MIN_VY_RATIO = 0.26;
+const MIN_VY_RATIO = 0.29;
 
 export class Brick {
   constructor(mode = 'classic', rng = Math.random) {
@@ -159,11 +159,11 @@ export class Brick {
   get baseSpeed() {
     if (this.mode === 'endless') {
       const waves = Math.floor(this.paddleBounces / ENDLESS_BOUNCE_STEP);
-      return Math.min(450, 336 + waves * 8);
+      return Math.min(410, 304 + waves * 7);
     }
     const cycle = Math.floor((this.stage - 1) / STAGES.length);
     const step = (this.stage - 1) % STAGES.length;
-    return Math.min(470, 334 + step * 11 + cycle * 38);
+    return Math.min(415, 300 + step * 10 + cycle * 28);
   }
 
   clampPaddle(x) {
@@ -222,8 +222,8 @@ export class Brick {
     for (const b of this.balls) {
       if (!b.docked) continue;
       const rel = clamp((b.dockOffset || 0) / (this.paddleW / 2), -0.85, 0.85);
-      // 正中间发球带一点微偏角，避免死板垂直往返
-      const angle = Math.abs(rel) < 0.06 ? (this.rng() < 0.5 ? -0.14 : 0.14) : rel * (Math.PI * 0.34);
+      // 正中间发球带柔和微偏角：回落仍能稳稳落在胖胖圆肚皮边缘并自然斜弹破局，既不死板垂直也不秒掉球
+      const angle = Math.abs(rel) < 0.06 ? (this.rng() < 0.5 ? -0.075 : 0.075) : rel * (Math.PI * 0.34);
       b.vx = Math.sin(angle) * speed;
       b.vy = -Math.cos(angle) * speed;
       b.docked = false;
@@ -487,22 +487,40 @@ export class Brick {
       if (b.x - b.r < WALL_L) {
         b.x = WALL_L + b.r;
         b.vx = Math.abs(b.vx);
+        b.stallHits = (b.stallHits || 0) + 0.5;
+        if (b.stallHits >= 10) {
+          const spd = Math.hypot(b.vx, b.vy) || this.baseSpeed;
+          const a = Math.atan2(b.vy, b.vx) + (b.vy >= 0 ? 0.18 : -0.18);
+          b.vx = Math.cos(a) * spd;
+          b.vy = Math.sin(a) * spd;
+          b.stallHits = 0;
+          this.enforceMinVertical(b, spd);
+        }
       } else if (b.x + b.r > WALL_R) {
         b.x = WALL_R - b.r;
         b.vx = -Math.abs(b.vx);
+        b.stallHits = (b.stallHits || 0) + 0.5;
+        if (b.stallHits >= 10) {
+          const spd = Math.hypot(b.vx, b.vy) || this.baseSpeed;
+          const a = Math.atan2(b.vy, b.vx) + (b.vy >= 0 ? -0.18 : 0.18);
+          b.vx = Math.cos(a) * spd;
+          b.vy = Math.sin(a) * spd;
+          b.stallHits = 0;
+          this.enforceMinVertical(b, spd);
+        }
       }
       if (b.y - b.r < WALL_T) {
         b.y = WALL_T + b.r;
         b.vy = Math.abs(b.vy);
       }
 
-      // 胖胖肚皮接球反弹
+      // 胖胖圆肚皮接球反弹（含边缘土狼宽容判定）
       if (
         b.vy > 0 &&
         b.y + b.r >= padTop &&
-        b.y - b.r <= padBot &&
-        b.x >= this.paddleX - halfW - b.r * 0.75 &&
-        b.x <= this.paddleX + halfW + b.r * 0.75
+        b.y - b.r <= padBot + 4 &&
+        b.x >= this.paddleX - halfW - b.r * 0.95 &&
+        b.x <= this.paddleX + halfW + b.r * 0.95
       ) {
         this.combo = 0;
         b.stallHits = 0;
@@ -657,9 +675,9 @@ export class Brick {
 
     if (!br.breakable) {
       ball.stallHits = (ball.stallHits || 0) + 1;
-      if (ball.stallHits > 16) {
-        // 连续弹在立柱之间时轻微偏转，防止死循环
-        const a = Math.atan2(ball.vy, ball.vx) + (this.rng() < 0.5 ? 0.18 : -0.18);
+      if (ball.stallHits >= 10) {
+        // 连续弹在立柱之间时偏转破局，防止死循环
+        const a = Math.atan2(ball.vy, ball.vx) + (this.rng() < 0.5 ? 0.22 : -0.22);
         ball.vx = Math.cos(a) * spd;
         ball.vy = Math.sin(a) * spd;
         ball.stallHits = 0;
@@ -682,7 +700,7 @@ export class Brick {
       const midX = br.x + br.w / 2;
       const midY = br.y + br.h / 2;
       this.events.push({ t: 'break', type: br.type, x: midX, y: midY, w: br.w, h: br.h, pts, combo: this.combo });
-      if (br.type === 'gold' || this.rng() < 0.21) {
+      if (br.type === 'gold' || this.rng() < 0.24) {
         this.spawnDrop(midX, midY, this.pickPowerup(br.type === 'gold'));
       }
       return true;

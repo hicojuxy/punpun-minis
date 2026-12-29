@@ -133,18 +133,18 @@ export function analyzePoint(board, cx, cy, who) {
 function offensiveValue(p) {
   if (p.fives >= 1) return 20_000_000;
   if (p.open4s >= 1 || p.half4s >= 2 || (p.half4s >= 1 && p.open3s >= 1)) return 2_400_000 + p.open4s * 200_000 + p.open3s * 40_000;
-  if (p.open3s >= 2) return 380_000 + p.pureOpen3s * 25_000;
+  if (p.open3s >= 2) return 420_000 + p.pureOpen3s * 25_000;
   return (
-    p.half4s * 15_500 +
-    p.pureOpen3s * 18_500 +
-    p.open3s * 13_500 +
-    p.sleep3s * 2_400 +
-    p.open2s * 1_150 +
-    p.sleep2s * 240
+    p.half4s * 18_500 +
+    p.pureOpen3s * 22_000 +
+    p.open3s * 16_000 +
+    p.sleep3s * 2_600 +
+    p.open2s * 1_650 +
+    p.sleep2s * 260
   );
 }
 
-function combinedCellScore(board, x, y, me, defenseWeight = 1.05) {
+function combinedCellScore(board, x, y, me, defenseWeight = 1.0, spotEnemyForks = true) {
   const opp = 3 - me;
   const att = analyzePoint(board, x, y, me);
   if (att.fives >= 1) return 20_000_000;
@@ -153,23 +153,28 @@ function combinedCellScore(board, x, y, me, defenseWeight = 1.05) {
   const center = (36 - ((x - 6) * (x - 6) + (y - 6) * (y - 6))) * 14;
   const attVal = offensiveValue(att);
 
+  // 对手已有四子（一步成五）必堵
   if (def.fives >= 1) return 8_500_000 + attVal * 0.25 + center;
+  // 我方一步成活四/双冲四/冲四活三必下
   if (att.open4s >= 1 || att.half4s >= 2 || (att.half4s >= 1 && att.open3s >= 1)) {
     return 2_500_000 + attVal * 0.2 + center;
   }
-  if (def.open4s >= 1 || def.half4s >= 2 || (def.half4s >= 1 && def.open3s >= 1)) {
+  // 对手已有活三（下一步变活四）必堵；对手未成型的双冲四/冲四活三潜在交点仅宗师级提前预判封锁
+  if (def.open4s >= 1 || (spotEnemyForks && (def.half4s >= 2 || (def.half4s >= 1 && def.open3s >= 1)))) {
     return 1_050_000 + def.open4s * 120_000 + attVal * 0.45 + center;
   }
-  if (att.open3s >= 2) return 420_000 + attVal * 0.25 + center;
-  if (def.open3s >= 2) return 300_000 + attVal * 0.45 + center;
+  // 我方双三杀招优先；对手潜在双三交点仅宗师级提前卡位
+  if (att.open3s >= 2) return 450_000 + attVal * 0.25 + center;
+  if (spotEnemyForks && def.open3s >= 2) return 310_000 + attVal * 0.45 + center;
 
+  // 注意：def.open3s 表示对手目前只有「二子」、占此点才会变活三；进攻争先做活三/冲四必须明显高于被动贴堵二子，否则双方只会把棋盘堵死和棋
   const defVal =
-    def.half4s * 14_000 +
-    def.pureOpen3s * 17_500 +
-    def.open3s * 12_800 +
-    def.sleep3s * 1_900 +
-    def.open2s * 920 +
-    def.sleep2s * 180;
+    def.half4s * 5_800 +
+    def.pureOpen3s * 7_200 +
+    def.open3s * 5_400 +
+    def.sleep3s * 950 +
+    def.open2s * 420 +
+    def.sleep2s * 90;
 
   return attVal + defVal * defenseWeight + center;
 }
@@ -363,52 +368,58 @@ export class Gomoku {
     }
 
     const cands = this.candidates(2);
-    const defWeight = level === 'milk' ? 0.72 : level === 'blue' ? 1.02 : 1.12;
+    const defWeight = level === 'milk' ? 0.55 : level === 'blue' ? 0.96 : 1.08;
+    const spotForks = level === 'punpun';
     const scored = cands.map(([x, y]) => ({
       x,
       y,
-      score: combinedCellScore(this.board, x, y, me, defWeight),
+      score: combinedCellScore(this.board, x, y, me, defWeight, spotForks),
     }));
     scored.sort((a, b) => b.score - a.score);
 
-    // 1. 一步成五必下（所有难度都不错过眼前直接连五，小奶猫也有 90% 概率看到）
+    // 1. 一步成五必下（所有难度都不错过眼前直接连五，小奶猫也有 96% 概率看到）
     if (scored[0].score >= 20_000_000) {
-      if (level !== 'milk' || this.rng() < 0.9 || scored.length === 1) {
+      if (level !== 'milk' || this.rng() < 0.96 || scored.length === 1) {
         return { x: scored[0].x, y: scored[0].y };
       }
     }
 
-    // 2. 对手一步成五必堵（小奶猫偶尔 18% 走神没看见，其余难度 100% 严防）
+    // 2. 对手一步成五必堵（小奶猫 91% 会堵住明摆着的四连，其余难度 100% 严防）
     if (scored[0].score >= 8_000_000) {
-      if (level !== 'milk' || this.rng() < 0.82 || scored.length === 1) {
+      if (level !== 'milk' || this.rng() < 0.91 || scored.length === 1) {
         return { x: scored[0].x, y: scored[0].y };
       }
     }
 
-    // 3. 小奶猫（Easy）：在靠前的几个落点中带着好奇心随机挑选，偶尔忽略复杂活三
+    // 3. 小奶猫（Easy）：爱扑蝴蝶追自己的棋子，约三成时候会看漏对手刚搭起的间接活三，给新手 45%~70% 舒适胜率
     if (level === 'milk') {
-      const poolSize = Math.min(scored.length, this.rng() < 0.45 ? 5 : 3);
-      const pick = scored[Math.floor(this.rng() * poolSize)];
+      if (scored[0].score >= 1_000_000 && this.rng() < 0.7) {
+        return { x: scored[0].x, y: scored[0].y };
+      }
+      const nonUrgent = scored.filter((c) => c.score < 1_000_000);
+      const baseList = nonUrgent.length > 0 && this.rng() < 0.62 ? nonUrgent : scored;
+      const k = Math.min(baseList.length, 3);
+      const pick = baseList[Math.floor(this.rng() * k)] || scored[0];
       return { x: pick.x, y: pick.y };
     }
 
-    // 4. 蓝猫（Normal）：稳健战术评估，必堵活三/冲四，分差接近时小幅随机保持棋路灵动
+    // 4. 蓝猫（Normal）：稳健俱乐部棋手，可靠封堵对手已成型的活三与冲四，也可被精巧双三设计击败
     if (level === 'blue') {
       const best = scored[0];
-      if (best.score >= 950_000 || scored.length === 1) return { x: best.x, y: best.y };
-      const close = scored.filter((c) => c.score >= best.score * 0.91).slice(0, 3);
-      const pick = close[Math.floor(this.rng() * close.length)];
+      if (best.score >= 440_000 || scored.length === 1) return { x: best.x, y: best.y };
+      const margin = Math.max(1200, Math.abs(best.score) * 0.14);
+      const close = scored.filter((c) => c.score >= best.score - margin).slice(0, 3);
+      const pick = close[Math.floor(this.rng() * close.length)] || best;
       return { x: pick.x, y: pick.y };
     }
 
-    // 5. 大胖胖（Hard / Hint）：前 10 候选点执行 2 层攻防博弈前瞻，精准识破双活三与连续冲四
+    // 5. 大胖胖（Hard / Hint）：全候选无盲区 2 层攻防 + 冲四强制应手算路，精准识破/构造双三与冲四活三杀棋
     if (scored[0].score >= 2_400_000 || scored.length === 1) {
       return { x: scored[0].x, y: scored[0].y };
     }
 
     const opp = 3 - me;
-    const topK = scored.slice(0, Math.min(10, scored.length));
-    const replyPool = scored.slice(0, Math.min(18, scored.length));
+    const topK = scored.slice(0, Math.min(12, scored.length));
     let bestMove = topK[0];
     let bestVal = -Infinity;
 
@@ -416,26 +427,88 @@ export class Gomoku {
       const idx1 = m1.y * SIZE + m1.x;
       this.board[idx1] = me;
 
-      let oppBest = 0;
-      for (const m2 of replyPool) {
-        if (m2.x === m1.x && m2.y === m1.y) continue;
-        const v = combinedCellScore(this.board, m2.x, m2.y, opp, 1.05);
-        if (v > oppBest) oppBest = v;
-      }
-      // 同步扫一眼 m1 紧邻一圈新激活的交叉点
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          const nx = m1.x + dx;
-          const ny = m1.y + dy;
-          if (!this.inBounds(nx, ny) || this.board[ny * SIZE + nx] !== EMPTY) continue;
-          const v = combinedCellScore(this.board, nx, ny, opp, 1.05);
-          if (v > oppBest) oppBest = v;
+      let oppCanWinNow = false;
+      let oppMaxOff = 0;
+      let myBestNext = 0;
+      let mySecondNext = 0;
+      const checked = new Uint8Array(SIZE * SIZE);
+      const myWinSpots = [];
+
+      const inspectReply = (rx, ry) => {
+        const rIdx = ry * SIZE + rx;
+        if (checked[rIdx] || this.board[rIdx] !== EMPTY) return;
+        checked[rIdx] = 1;
+        const oppAtt = analyzePoint(this.board, rx, ry, opp);
+        if (oppAtt.fives >= 1) {
+          oppCanWinNow = true;
+          return;
+        }
+        const oppOff = offensiveValue(oppAtt);
+        if (oppOff > oppMaxOff) oppMaxOff = oppOff;
+        const myNext = analyzePoint(this.board, rx, ry, me);
+        if (myNext.fives >= 1) {
+          myWinSpots.push([rx, ry, oppOff]);
+        } else {
+          const myOff = offensiveValue(myNext);
+          if (myOff > myBestNext) {
+            mySecondNext = myBestNext;
+            myBestNext = myOff;
+          } else if (myOff > mySecondNext) {
+            mySecondNext = myOff;
+          }
+        }
+      };
+
+      // 扫描全盘活跃候选点 + m1 四轴延伸点，彻底消除 2 层视野盲区
+      for (const m2 of scored) inspectReply(m2.x, m2.y);
+      for (const [dx, dy] of DIRS) {
+        for (let k = -4; k <= 4; k++) {
+          if (!k) continue;
+          const nx = m1.x + dx * k;
+          const ny = m1.y + dy * k;
+          if (this.inBounds(nx, ny)) inspectReply(nx, ny);
         }
       }
 
+      let val;
+      if (oppCanWinNow) {
+        val = -18_000_000 + m1.score * 0.01;
+      } else if (myWinSpots.length >= 2) {
+        val = 6_000_000 + m1.score;
+      } else if (myWinSpots.length === 1) {
+        const [bx, by, oppForcedOff] = myWinSpots[0];
+        if (oppForcedOff >= 20_000_000) {
+          val = -16_000_000;
+        } else {
+          const bIdx = by * SIZE + bx;
+          this.board[bIdx] = opp;
+          let myFollowUp = 0;
+          for (const f of topK) {
+            if ((f.x === m1.x && f.y === m1.y) || (f.x === bx && f.y === by)) continue;
+            const fv = offensiveValue(analyzePoint(this.board, f.x, f.y, me));
+            if (fv > myFollowUp) myFollowUp = fv;
+          }
+          for (const [dx, dy] of DIRS) {
+            for (let k = -3; k <= 3; k++) {
+              if (!k) continue;
+              const fx = m1.x + dx * k;
+              const fy = m1.y + dy * k;
+              if (!this.inBounds(fx, fy) || this.board[fy * SIZE + fx] !== EMPTY) continue;
+              const fv = offensiveValue(analyzePoint(this.board, fx, fy, me));
+              if (fv > myFollowUp) myFollowUp = fv;
+            }
+          }
+          this.board[bIdx] = EMPTY;
+          // 若冲四被挡后我方不能立即连出活四必杀，则对手原有的活三/冲四威胁依然有效，绝不盲目乱冲四漏防
+          const residualOpp = myFollowUp >= 2_400_000 ? oppForcedOff : Math.max(oppMaxOff, oppForcedOff);
+          val = m1.score + myFollowUp * 0.78 - residualOpp * 0.95;
+        }
+      } else {
+        // 非先手：奖励构造双杀网络（mySecondNext 代表对手堵掉最强点后我方仍保留的第二杀点），同时压制对手最强反击
+        val = m1.score + myBestNext * 0.24 + mySecondNext * 0.62 - oppMaxOff * 0.92;
+      }
+
       this.board[idx1] = EMPTY;
-      const val = m1.score - oppBest * 0.62;
       if (val > bestVal) {
         bestVal = val;
         bestMove = m1;

@@ -33,7 +33,19 @@ test('发球道蓄力与顶部圆拱单向门：弹珠顺利进场且不会倒�
     }
   }
   assert.equal(entered, true, '发射后弹珠应沿顶部圆拱滑入主球台');
-  assert.ok(g.graceTime > 0, '经典模式进场后应获得 8 秒开球保护');
+  assert.ok(g.graceTime > 0, '经典模式进场后应获得开球保护');
+
+  // 验证 60% ~ 100% 蓄力区间全部 100% 顺畅出轨不卡发球道
+  for (const pwr of [0.6, 0.75, 0.9, 1.0]) {
+    const pTest = new Pinball('classic', rngFrom(`plunge-${pwr}`));
+    pTest.launchPlunger(pwr);
+    let ok = false;
+    for (let i = 0; i < 160; i++) {
+      pTest.tick(1 / 60);
+      if (!pTest.balls[0].inLane) { ok = true; break; }
+    }
+    assert.equal(ok, true, `蓄力 ${pwr} 应 100% 顺畅驶出发球道`);
+  }
 
   // 试图从主台面往右上发球口回撞，单向门必须挡住
   const b = g.balls[0];
@@ -69,32 +81,32 @@ test('子步进防穿模与猫爪角速度抽射：高速落球绝不穿透挡�
   assert.ok(b.vy < -280, `挥爪击球应将弹珠强力向上抽出 (实际 vy=${b.vy})`);
 });
 
-test('大肚皮胖胖与三只猫友圆弹柱 + 两侧零食倍率靶递进 ×1 -> ×2 -> ×3 -> ×5', () => {
+test('大肚皮胖胖与三只猫友圆弹柱 + 左右成对零食倍率靶递进 ×1 -> ×2 -> ×3 -> ×5', () => {
   const g = new Pinball('classic', rngFrom('bumpers'));
   const b = g.balls[0];
   b.inLane = false;
 
-  // 撞击中心大肚皮胖胖 (+100)
+  // 撞击中心大肚皮胖胖 (+45)
   const pang = BUMPERS_DEF.find((d) => d.id === 'pang');
   b.x = pang.x;
   b.y = pang.y + pang.r + BALL_R - 2;
   b.vx = 0;
   b.vy = -180;
   g.tick(0.016);
-  assert.equal(g.score, 100);
+  assert.equal(g.score, 45);
   assert.ok(b.vy > 250, '大肚皮胖胖应将弹珠猛烈弹开');
 
-  // 撞击蓝猫朋友弹柱 (+50)
+  // 撞击蓝猫朋友弹柱 (+25)
   const blue = BUMPERS_DEF.find((d) => d.id === 'blue');
   b.x = blue.x + blue.r + BALL_R - 2;
   b.y = blue.y;
   b.vx = -150;
   b.vy = 0;
   g.tick(0.016);
-  assert.equal(g.score, 150);
+  assert.equal(g.score, 70);
 
-  // 依次触发左右墙零食靶，倍率从 ×1 -> ×2 -> ×3 -> ×5
-  const leftTarget = SNACK_TARGETS[0];
+  // 依次成对打亮左右墙零食靶，倍率从 ×1 -> ×2 -> ×3 -> ×5
+  const [leftTarget, rightTarget] = SNACK_TARGETS;
   for (const expectedMult of [2, 3, 5]) {
     for (const t of g.snacks) t.cd = 0;
     b.x = leftTarget.x1 + leftTarget.r + BALL_R - 2;
@@ -102,10 +114,17 @@ test('大肚皮胖胖与三只猫友圆弹柱 + 两侧零食倍率靶递进 ×1 
     b.vx = -220;
     b.vy = 0;
     g.tick(0.016);
+
+    for (const t of g.snacks) t.cd = 0;
+    b.x = rightTarget.x1 - rightTarget.r - BALL_R + 2;
+    b.y = (rightTarget.y1 + rightTarget.y2) / 2;
+    b.vx = 220;
+    b.vy = 0;
+    g.tick(0.016);
     assert.equal(g.multiplier, expectedMult);
   }
 
-  // ×5 倍率下再撞大肚皮胖胖应得 +500 分
+  // ×5 倍率下再撞大肚皮胖胖应得 +225 分
   g.takeEvents();
   for (const bmp of g.bumpers) bmp.hitT = 0;
   b.x = pang.x;
@@ -116,10 +135,10 @@ test('大肚皮胖胖与三只猫友圆弹柱 + 两侧零食倍率靶递进 ×1 
   const events = g.takeEvents();
   const pangHit = events.find((e) => e.t === 'bumper' && e.id === 'pang');
   assert.ok(pangHit);
-  assert.equal(pangHit.pts, 500);
+  assert.equal(pangHit.pts, 225);
 });
 
-test('点亮顶部 P-U-N 三盏鱼灯触发双球狂欢与 12 秒中央鱼干救球栓', () => {
+test('点亮顶部 P-U-N 三盏鱼灯触发双球狂欢与中央鱼干救球栓，且台面滞留自动轻推防卡死', () => {
   const g = new Pinball('classic', rngFrom('multiball'));
   const b = g.balls[0];
   b.inLane = false;
@@ -136,8 +155,26 @@ test('点亮顶部 P-U-N 三盏鱼灯触发双球狂欢与 12 秒中央鱼干救
   assert.equal(g.multisTriggered, 1, '点亮 P-U-N 应累计一次双球狂欢');
   assert.equal(g.balls.length, 2, '应召唤出第二颗金毛线球');
   assert.equal(g.balls[1].golden, true);
-  assert.ok(g.saverTime >= 11.9, '应升起 12 秒鱼干救球栓');
+  assert.ok(g.saverTime >= 7.4, '应升起鱼干救球栓');
   assert.deepEqual(g.pun, [false, false, false], '触发后 P-U-N 灯重置以便再次挑战');
+
+  // 零死角防卡死：若球在无重力低速死点停滞 > 1.2s，自动触发 nudge 轻推
+  const stall = new Pinball('classic', rngFrom('nudge-test'));
+  const sb = stall.balls[0];
+  sb.inLane = false;
+  let nudged = false;
+  for (let i = 0; i < 80; i++) {
+    sb.x = 183;
+    sb.y = 320;
+    sb.vx = 0;
+    sb.vy = 0;
+    stall.tick(0.02);
+    if (stall.takeEvents().some((e) => e.t === 'nudge')) {
+      nudged = true;
+      break;
+    }
+  }
+  assert.equal(nudged, true, '低速停滞超过 1.2s 应自动触发台面轻推解困');
 });
 
 test('落洞、鱼干救球栓物理拦截与三种模式结算规则', () => {

@@ -316,7 +316,7 @@ export class SokobanGame {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.ui.running() || ptr || e.button !== 0 || this.ending > 0 || this.transition > 0) return;
       const [x, y] = pos(e);
-      ptr = { id: e.pointerId, sx: x, sy: y, ax: x, ay: y, swiped: false };
+      ptr = { id: e.pointerId, sx: x, sy: y, ax: x, ay: y, swiped: false, lastStepT: -9, pushedLast: false };
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
@@ -326,25 +326,32 @@ export class SokobanGame {
       if (!ptr || ptr.id !== e.pointerId || !this.ui.running()) return;
       const [x, y] = pos(e);
       const { cell } = this.boardMetrics();
-      const thresh = Math.max(19, cell * 0.52);
+      // 刚推过纸箱后提高下一格拖拽距离与时间节拍，防止一次快速挥指连推两三格直接撞进死角
+      const thresh = ptr.swiped
+        ? cell * (ptr.pushedLast ? 1.12 : 0.92)
+        : Math.max(20, cell * 0.52);
       const dx = x - ptr.ax;
       const dy = y - ptr.ay;
       if (Math.hypot(dx, dy) < thresh) return;
 
+      const minGap = ptr.pushedLast ? 0.18 : 0.085;
+      if (ptr.swiped && this.t - ptr.lastStepT < minGap) return;
+
       ptr.swiped = true;
       this.walkQueue = [];
       this.walkTarget = null;
+      const pushesBefore = this.core.pushes;
       if (Math.abs(dx) >= Math.abs(dy)) {
         const s = Math.sign(dx);
         this.stepDir(s, 0);
-        ptr.ax += s * cell * 0.86;
-        ptr.ay = y;
       } else {
         const s = Math.sign(dy);
         this.stepDir(0, s);
-        ptr.ay += s * cell * 0.86;
-        ptr.ax = x;
       }
+      ptr.pushedLast = this.core.pushes > pushesBefore;
+      ptr.lastStepT = this.t;
+      ptr.ax = x;
+      ptr.ay = y;
     });
 
     const end = (e) => {
@@ -457,6 +464,10 @@ export class SokobanGame {
           this.boxPop.set(e.boxId, { t: 0, dur: 0.36 });
           const [cx, cy] = this.cellCenter(e.bTo[0], e.bTo[1]);
           this.fx.burst(cx, cy, ['#FFD166', '#FFF3B8', '#FFA9A3'], 8, 110);
+        } else if (e.deadlock) {
+          const [cx, cy] = this.cellCenter(e.bTo[0], e.bTo[1]);
+          this.fx.word('死角啦·可退一步', cx, cy - 16, { size: 15, color: '#FFB08A', life: 1.15 });
+          this.ui.say('纸箱推到死角啦，按「退一步」就能撤回');
         }
       } else if (e.t === 'undo') {
         play('unflag');
@@ -821,32 +832,48 @@ export class SokobanGame {
     g.fill();
 
     if (!onGoal) {
-      // 封着胶带的快递纸箱
+      const dead = c.isDeadBox(b);
+      // 封着胶带的快递纸箱（若卡进死角则泛暗并亮起小叉号提醒）
       rr(g, -bs / 2, -bs / 2, bs, bs, cell * 0.16);
-      g.fillStyle = dark ? '#bf8954' : '#D89F66';
+      g.fillStyle = dead ? (dark ? '#7a5d48' : '#BC9676') : dark ? '#bf8954' : '#D89F66';
       g.fill();
 
       g.save();
       g.clip();
-      g.fillStyle = 'rgba(255,255,255,.26)';
+      g.fillStyle = dead ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.26)';
       g.fillRect(-bs / 2, -bs / 2, bs, bs * 0.14);
       g.fillStyle = 'rgba(90,48,14,.22)';
       g.fillRect(-bs / 2, bs / 2 - bs * 0.16, bs, bs * 0.16);
 
       // 竖向米黄封箱胶带与快递单小贴纸
       const tw = bs * 0.22;
-      g.fillStyle = dark ? '#e5c991' : '#F6DCAA';
+      g.fillStyle = dead ? (dark ? '#b69f79' : '#DFCAA5') : dark ? '#e5c991' : '#F6DCAA';
       g.fillRect(-tw / 2, -bs / 2 + 2, tw, bs - 4);
 
       rr(g, bs * 0.14, -bs * 0.34, bs * 0.24, bs * 0.2, 2.5);
-      g.fillStyle = '#FFFDF7';
+      g.fillStyle = dead ? '#FFE3DC' : '#FFFDF7';
       g.fill();
       g.restore();
 
       rr(g, -bs / 2, -bs / 2, bs, bs, cell * 0.16);
-      g.strokeStyle = edge;
+      g.strokeStyle = dead ? (dark ? '#E88373' : '#B84738') : edge;
       g.lineWidth = 2.3;
       g.stroke();
+
+      if (dead) {
+        const xr = bs * 0.26;
+        const yr = -bs * 0.24;
+        const r = Math.max(3, bs * 0.065);
+        g.strokeStyle = '#C94234';
+        g.lineWidth = 2;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(xr - r, yr - r);
+        g.lineTo(xr + r, yr + r);
+        g.moveTo(xr + r, yr - r);
+        g.lineTo(xr - r, yr + r);
+        g.stroke();
+      }
     } else {
       // 推到阳光地毯上：纸箱打开，小猫钻出来晒太阳打盹！
       rr(g, -bs / 2, -bs / 2 + bs * 0.12, bs, bs * 0.88, cell * 0.15);
@@ -981,10 +1008,10 @@ export class SokobanGame {
       g.stroke();
     }
 
-    // 朝向移动方向微倾的大脸胖胖
+    // 朝向移动方向微倾的大脸胖胖（有箱子卡在死角时露出呆萌惊讶表情提醒悔步）
     g.save();
     g.translate(dirVec[0] * cell * 0.06, -cell * 0.07 + dirVec[1] * cell * 0.05);
-    const mood = c.won ? 'happy' : this.bonk ? 'shock' : this.t % 4.4 < 0.14 ? 'sleep' : 'open';
+    const mood = c.won ? 'happy' : this.bonk || c.hasDeadlock() ? 'shock' : this.t % 4.4 < 0.14 ? 'sleep' : 'open';
     drawHead(g, cell * 0.33, 'punpun', mood);
     g.restore();
 

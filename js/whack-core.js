@@ -7,12 +7,12 @@ export const COAT_LIST = ['punpun', 'milk', ...FRIENDS];
 export const FEVER_COMBO = 10;
 export const FEVER_MAX = 10;
 export const FEVER_TIME = 6;
-export const HEART_EVERY = 400;
+export const HEART_EVERY = 280;
 export const GOLD_HITS = 2;
 
 export const MODES = {
   classic: { name: '一分钟逗猫', desc: '60 秒限时冲分，10 连拍开启鱼干狂欢，可别拍醒睡着的胖胖！', limit: 60 },
-  lives: { name: '别吵醒胖胖', desc: '三颗心无尽挑战。吵醒胖胖或放跑偷鱼猫都会扣心，每 400 分回一颗。', lives: 3 },
+  lives: { name: '别吵醒胖胖', desc: '三颗心无尽挑战。吵醒胖胖或放跑偷鱼猫都会扣心，每 280 分回一颗。', lives: 3 },
   zen: { name: '呼噜摸摸头', desc: '60 秒放松撸猫，胖胖和朋友们都探头求摸摸，零惩罚随便拍。', limit: 60 },
 };
 
@@ -61,10 +61,12 @@ export class Whack {
 
   pickKind() {
     if (this.mode === 'zen') return this.rng() < 0.15 ? 'gold' : 'friend';
-    if (this.fever > 0) return this.rng() < 0.22 ? 'gold' : 'friend';
+    if (this.fever > 0) return this.rng() < 0.2 ? 'gold' : 'friend';
     const sleeping = this.slots.filter((s) => s && s.kind === 'sleep' && s.phase !== 'out').length;
-    if (sleeping < 2 && this.rng() < 0.18 + this.hard * 0.1) return 'sleep';
-    if (this.rng() < 0.13) return 'gold';
+    const hittable = this.slots.filter((s) => s && s.kind !== 'sleep' && s.phase !== 'out').length;
+    const sleepCap = hittable === 0 ? 1 : 2;
+    if (sleeping < sleepCap && this.rng() < 0.24 + this.hard * 0.05) return 'sleep';
+    if (this.rng() < 0.12) return 'gold';
     return 'friend';
   }
 
@@ -77,11 +79,13 @@ export class Whack {
 
   spawnIn(box, kind = this.pickKind(), coat = this.pickCoat(kind)) {
     if (box < 0 || box >= BOXES || this.slots[box]) return null;
-    const fast = this.fever > 0 ? 0.85 : 1 - this.hard * 0.34;
-    const upDur = 0.16;
-    const basePeek = kind === 'gold' ? 1.32 : kind === 'sleep' ? 1.38 : 1.14;
-    const peekDur = Math.max(0.54, basePeek * fast + (this.rng() - 0.5) * 0.14);
-    const downDur = 0.2;
+    // 可见窗口（up + peek + down）：从容起步约 1.35s，随进度平滑收紧至约 0.80s 保底，拇指可稳拍
+    const fast = this.fever > 0 ? 0.78 : 1 - this.hard * 0.5;
+    const upDur = 0.15;
+    const downDur = 0.18;
+    const basePeek = kind === 'gold' ? 1.24 : kind === 'sleep' ? 1.14 : 1.02;
+    const minPeek = kind === 'gold' ? 0.64 : kind === 'sleep' ? 0.55 : 0.47;
+    const peekDur = Math.max(minPeek, basePeek * fast + (this.rng() - 0.5) * 0.1);
     const hp = kind === 'gold' ? GOLD_HITS : 1;
     const v = {
       id: ++this.id,
@@ -100,6 +104,7 @@ export class Whack {
       hits: 0,
       done: false,
       woken: false,
+      feverSpawn: this.fever > 0,
       mood: kind === 'sleep' ? 'sleep' : 'open',
     };
     this.slots[box] = v;
@@ -109,26 +114,28 @@ export class Whack {
   }
 
   wave() {
-    const cap = this.fever > 0 ? 5 : 2 + (this.hard > 0.45 ? 1 : 0) + (this.hard > 0.8 ? 1 : 0);
+    const cap = this.fever > 0 ? 4 : 2 + (this.hard > 0.55 ? 1 : 0);
     const active = this.slots.filter((s) => s && s.phase !== 'out').length;
     if (active >= cap) {
-      this.wait = 0.22;
+      this.wait = 0.24;
       return;
     }
     const free = [];
     for (let i = 0; i < BOXES; i++) if (!this.slots[i]) free.push(i);
     if (!free.length) {
-      this.wait = 0.2;
+      this.wait = 0.22;
       return;
     }
     const pool = free.length > 1 ? free.filter((i) => i !== this.lastBox) : free;
-    const want = Math.min(pool.length, cap - active, this.rng() < 0.2 + this.hard * 0.32 + (this.fever > 0 ? 0.35 : 0) ? 2 : 1);
+    const doubleChance = 0.08 + this.hard * 0.18 + (this.fever > 0 ? 0.22 : 0);
+    const want = Math.min(pool.length, cap - active, this.rng() < doubleChance ? 2 : 1);
     for (let k = 0; k < want && pool.length; k++) {
       const idx = Math.floor(this.rng() * pool.length);
       const box = pool.splice(idx, 1)[0];
       this.spawnIn(box);
     }
-    this.wait = 0.82 - this.hard * 0.32 + this.rng() * 0.24;
+    const baseWait = this.mode === 'lives' ? 1.62 : 1.56;
+    this.wait = baseWait - this.hard * 0.44 + this.rng() * 0.26;
   }
 
   addScore(pts) {
@@ -160,12 +167,10 @@ export class Whack {
   }
 
   chargeFever(amount) {
-    if (this.fever <= 0) {
-      this.feverMeter = Math.min(FEVER_MAX, this.feverMeter + amount);
-      if (this.feverMeter >= FEVER_MAX || (this.combo >= FEVER_COMBO && this.combo % FEVER_COMBO === 0)) {
-        this.startFever();
-      }
-    } else if (this.combo >= FEVER_COMBO && this.combo % FEVER_COMBO === 0) {
+    // 狂欢进行中不重复充能，狂欢结束后需重新攒满 10 点狂欢槽才能再次开启，杜绝永动狂欢
+    if (this.fever > 0) return;
+    this.feverMeter = Math.min(FEVER_MAX, this.feverMeter + amount);
+    if (this.feverMeter >= FEVER_MAX) {
       this.startFever();
     }
   }
@@ -310,8 +315,10 @@ export class Whack {
             this.stats.missed++;
             if (this.mode !== 'zen') {
               this.combo = 0;
+              this.feverMeter = Math.max(0, this.feverMeter - 4);
               this.emit('escape', { box: i, coat: v.coat });
-              if (this.mode === 'lives') {
+              // 狂欢奖励波刷出的额外馋猫缩回不扣心，避免奖励关反成陷阱
+              if (this.mode === 'lives' && !v.feverSpawn && this.fever <= 0) {
                 this.hurt(i, 'escape');
                 if (this.over) return;
               }
@@ -388,6 +395,7 @@ export class Whack {
           hits: v.hits,
           done: !!v.done,
           woken: !!v.woken,
+          feverSpawn: !!v.feverSpawn,
           mood: typeof v.mood === 'string' ? v.mood : 'open',
         };
       });

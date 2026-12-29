@@ -326,7 +326,7 @@ export class PinballGame {
         this.fx.shake = Math.max(this.fx.shake, 0.42);
         this.fx.burst(CX, 120, ['#FFD670', '#FFA9A3', '#8FD9C6'], 20, 210);
         this.fx.word('双球狂欢！', CX, 178, { size: 30, color: '#FFD670', life: 1.6 });
-        this.ui.say('P-U-N 全亮，双球狂欢加 12 秒鱼干救球栓');
+        this.ui.say('P-U-N 全亮，双球狂欢开启鱼干救球栓');
         this.keep();
       }
       if (e.t === 'saverBounce') {
@@ -561,7 +561,7 @@ export class PinballGame {
       }
 
       // 左右底部导流斜轨（Inlanes）金属护栏
-      for (const [x1, y1, x2, y2] of [[WALL_L + 2, 456, 104, 514.5], [LANE_WALL - 2, 456, 262, 514.5]]) {
+      for (const [x1, y1, x2, y2] of [[WALL_L + 2, 456, 104, 515.5], [LANE_WALL - 2, 456, 262, 515.5]]) {
         g.strokeStyle = edge;
         g.lineWidth = 9;
         g.beginPath();
@@ -662,21 +662,23 @@ export class PinballGame {
     g.stroke();
     g.restore();
 
-    // 4. 左右墙猫饼干零食倍率靶
-    for (const t of c.snacks) {
+    // 4. 左右墙猫饼干零食倍率靶（成对点亮升一级倍率）
+    for (let ti = 0; ti < c.snacks.length; ti++) {
+      const t = c.snacks[ti];
+      const lit = c.snackLit?.[ti];
       const pop = t.hitT > 0 ? Math.sin((t.hitT / 0.32) * Math.PI) * 3 : 0;
       const mx = (t.x1 + t.x2) / 2 + t.nx * pop;
       const my = (t.y1 + t.y2) / 2;
       g.save();
       g.translate(mx, my);
       rr(g, -5.5, -24, 11, 48, 5);
-      g.fillStyle = t.hitT > 0 ? '#FFD670' : '#FFA9A3';
+      g.fillStyle = t.hitT > 0 ? '#FFD670' : lit ? '#8FD9C6' : '#FFA9A3';
       g.fill();
       g.strokeStyle = edge;
       g.lineWidth = 2.2;
       g.stroke();
       g.rotate(t.nx > 0 ? -Math.PI / 2 : Math.PI / 2);
-      text(g, '×UP', 0, 0, 9.5, INK, { weight: 900 });
+      text(g, lit ? '★ON' : '×UP', 0, 0, 9.5, INK, { weight: 900 });
       g.restore();
     }
 
@@ -777,7 +779,7 @@ export class PinballGame {
           q.translate(0, -10);
           drawHead(q, 16, 'punpun', hit ? 'happy' : 'open');
           q.restore();
-          text(q, '100', 0, 15, 10.5, COATS.punpun.rim, { weight: 900 });
+          text(q, '45', 0, 15, 10.5, COATS.punpun.rim, { weight: 900 });
         });
         g.drawImage(spr, -42, -42, 84, 84);
       } else {

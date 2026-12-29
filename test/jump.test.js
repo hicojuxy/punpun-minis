@@ -133,15 +133,39 @@ test('弹簧软垫、猫薄荷喷气包与悬空小鱼干加分', () => {
   assert.ok(500 - highestY > MAX_JUMP_APEX * 1.75, '弹簧跳起高度显著高于普通踏板');
   assert.equal(g.score, g.meters * 10 + 50);
 
-  // 触发猫薄荷喷气包：2.2 秒冲刺约 +450 米
+  // 触发猫薄荷喷气包：1.6 秒冲刺约 +275 米
   const beforeMeters = g.meters;
   g.platforms.push({ id: 3, x: g.x, y: g.y, w: 80, type: 'wood', vx: 0, item: 'rocket', itemTaken: false, broken: false, boing: 0 });
   g.tick(0.02);
-  assert.ok(g.rocketT > 2.0);
+  assert.ok(g.rocketT > 1.4);
   for (let t = 0; t < ROCKET_TIME + 0.1; t += 0.05) g.tick(0.05);
   assert.equal(g.rocketT, 0);
   const gained = g.meters - beforeMeters;
-  assert.ok(gained >= 430 && gained <= 480, `喷气包爬升米数应约 450m，实际 ${gained}m`);
+  assert.ok(gained >= 250 && gained <= 305, `喷气包爬升米数应约 275m，实际 ${gained}m`);
+});
+
+test('空中手感急停与高空脆皮塔可达性：松手滑行距离 < 18px，1800m+ 脆皮踏板无死局距离陷阱', () => {
+  const g = new Jump('classic', rngFrom('snappy'));
+  g.setDir(1);
+  g.tick(0.2);
+  const xRelease = g.x;
+  g.setDir(0);
+  g.tick(0.2);
+  const slide = ((g.x - xRelease) + VIEW_W) % VIEW_W;
+  assert.ok(slide < 18, `松开方向键后制动滑行应紧凑不打滑，实际滑行 ${slide.toFixed(1)}px`);
+
+  const cr = new Jump('crispy', rngFrom('high-crispy'));
+  for (let i = 0; i < 40; i++) {
+    cr.camY -= 600;
+    cr.fillPlatforms();
+  }
+  const sorted = [...cr.platforms].sort((a, b) => b.y - a.y);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i - 1].type === 'fragile') {
+      const dx = cr.toroidalDx(sorted[i].x, sorted[i - 1].x);
+      assert.ok(dx <= VIEW_W * 0.48, `脆皮盒上方下一踏板水平环形距离必须在单跳可达范围内: dx=${dx}`);
+    }
+  }
 });
 
 test('千米冲顶：爬到 1000 米立即获胜', () => {

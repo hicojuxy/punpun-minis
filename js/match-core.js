@@ -6,9 +6,11 @@ export const TILE_NAMES = ['punpun', 'blue', 'peach', 'mint', 'milk', 'cocoa'];
 
 export const MODES = {
   moves: { name: '三十步精选', desc: '30 步内凑出连消与彩虹猫罐头，每次五连再奖 1 步。', moves: 30 },
-  timed: { name: '九十秒抢罐头', desc: '90 秒眼疾手快大扫荡，每次连消都会加 1.5 秒。', limit: 90 },
+  timed: { name: '九十秒抢罐头', desc: '90 秒眼疾手快大扫荡，连消会奖励额外加时。', limit: 90 },
   zen: { name: '慢慢理零食', desc: '不限步数也不限时，随时存档接着摆。' },
 };
+
+export const MAX_TIMED_BONUS = 30;
 
 const POWERS = new Set([null, 'lineH', 'lineV', 'rainbow']);
 
@@ -21,6 +23,7 @@ export class Match {
     this.movesLeft = MODES[this.mode].moves || 0;
     this.left = MODES[this.mode].limit || 0;
     this.time = 0;
+    this.bonusTimeTotal = 0;
     this.chain = 0;
     this.maxChain = 0;
     this.clearedTotal = 0;
@@ -513,8 +516,9 @@ export class Match {
 
       const rainbowsMade = placedSpecials.filter((s) => s.power === 'rainbow').length;
       const linesMade = placedSpecials.length - rainbowsMade;
-      const basePts = cleared.length * 10 + linesMade * 25 + rainbowsMade * 60;
-      const pts = Math.round(basePts * (1 + (chain - 1) * 0.6));
+      const extraCleared = Math.max(0, cleared.length - 3);
+      const basePts = cleared.length * 3 + extraCleared * 3 + linesMade * 22 + rainbowsMade * 55;
+      const pts = Math.round(basePts * (1 + (chain - 1) * 0.38));
       this.score += pts;
 
       let bonusMoves = 0;
@@ -524,8 +528,15 @@ export class Match {
         this.movesLeft += bonusMoves;
       }
       if (this.mode === 'timed' && chain >= 2) {
-        bonusTime = 1.5;
-        this.left = Math.min(MODES.timed.limit, this.left + bonusTime);
+        // 60 秒后连消加时平滑衰减，且单局累计加时上限 30 秒，让 90 秒抢罐头爽快收官不拖堂
+        const decay = this.time <= 60 ? 1 : Math.max(0, 1 - (this.time - 60) / 40);
+        const rawBonus = Math.round(1.5 * decay * 100) / 100;
+        const grant = Math.round(Math.min(rawBonus, Math.max(0, MAX_TIMED_BONUS - this.bonusTimeTotal)) * 100) / 100;
+        if (grant >= 0.1) {
+          bonusTime = grant;
+          this.bonusTimeTotal = Math.round((this.bonusTimeTotal + grant) * 100) / 100;
+          this.left = Math.min(MODES.timed.limit, this.left + bonusTime);
+        }
       }
 
       const moved = this.dropAndRefill();
@@ -584,6 +595,7 @@ export class Match {
       movesLeft: this.movesLeft,
       left: this.left,
       time: this.time,
+      bonusTimeTotal: this.bonusTimeTotal,
       maxChain: this.maxChain,
       clearedTotal: this.clearedTotal,
       shuffles: this.shuffles,
@@ -616,6 +628,9 @@ export class Match {
       });
 
       for (const k of nums) g[k] = raw[k];
+      const bonusTotal = raw.bonusTimeTotal ?? 0;
+      if (!Number.isFinite(bonusTotal) || bonusTotal < 0) return null;
+      g.bonusTimeTotal = bonusTotal;
       g.chain = 0;
       g.over = false;
       g.events = [];

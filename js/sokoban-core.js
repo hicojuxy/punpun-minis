@@ -7,7 +7,7 @@ export const MODES = {
   sprint: { name: '三关连推', desc: '一口气连推前三关，比比谁走的步数最少。' },
 };
 
-// 12 关纯手绘推纸箱（2 箱入门 -> 3 箱进阶 -> 4 箱客厅 -> 5 箱阳光房），全部经 BFS 求解器 100% 验证可解
+// 12 关纯手绘推纸箱（按箱数与最少推箱步数循序渐进：2 箱入门 -> 3 箱进阶 -> 4 箱客厅 -> 5 箱终章），全部经 BFS 100% 验证可解
 export const LEVELS = [
   {
     id: 0,
@@ -36,45 +36,6 @@ export const LEVELS = [
   },
   {
     id: 2,
-    name: '沙发转角处',
-    map: [
-      ' ##### ',
-      '##   ##',
-      '# .$. #',
-      '# $#$ #',
-      '#  .  #',
-      '## @ ##',
-      ' ##### ',
-    ],
-  },
-  {
-    id: 3,
-    name: '书房晒肚皮',
-    map: [
-      '########',
-      '#     ##',
-      '# $  . #',
-      '##$#.# #',
-      '# @ $  #',
-      '#   .  #',
-      '########',
-    ],
-  },
-  {
-    id: 4,
-    name: '茶几绕圈圈',
-    map: [
-      '########',
-      '#  ..  #',
-      '#  .#  #',
-      '# $$ $ #',
-      '#  # @ #',
-      '#      #',
-      '########',
-    ],
-  },
-  {
-    id: 5,
     name: '走廊双猫窝',
     map: [
       '########',
@@ -87,20 +48,73 @@ export const LEVELS = [
     ],
   },
   {
-    id: 6,
-    name: '飘窗大太阳',
+    id: 3,
+    name: '沙发转角处',
+    map: [
+      ' ##### ',
+      '##   ##',
+      '# .$. #',
+      '# $#$ #',
+      '#  .  #',
+      '## @ ##',
+      ' ##### ',
+    ],
+  },
+  {
+    id: 4,
+    name: '书房晒肚皮',
     map: [
       '########',
-      '## ..  #',
-      '# $..$ #',
-      '#  ##  #',
-      '# $  $ #',
-      '#  @   #',
+      '#     ##',
+      '# $  . #',
+      '##$#.# #',
+      '# @ $  #',
+      '#   .  #',
       '########',
     ],
   },
   {
+    id: 5,
+    name: '茶几绕圈圈',
+    map: [
+      '########',
+      '#  ..  #',
+      '#  .#  #',
+      '# $$ $ #',
+      '#  # @ #',
+      '#      #',
+      '########',
+    ],
+  },
+  {
+    id: 6,
+    name: '午后储物间',
+    map: [
+      '#########',
+      '#   #   #',
+      '# $$..  #',
+      '# $ ..$ #',
+      '#   # @ #',
+      '#       #',
+      '#########',
+    ],
+  },
+  {
     id: 7,
+    name: '客厅大扫除',
+    map: [
+      '  ##### ',
+      '###   # ',
+      '# $ # ##',
+      '#   $. #',
+      '# .$$. #',
+      '## # . #',
+      ' # @ ###',
+      ' #####  ',
+    ],
+  },
+  {
+    id: 8,
     name: '猫爬架底下',
     map: [
       ' #######',
@@ -114,30 +128,16 @@ export const LEVELS = [
     ],
   },
   {
-    id: 8,
-    name: '午后储物间',
-    map: [
-      '#########',
-      '#   #   #',
-      '# $$..  #',
-      '# $ ..$ #',
-      '#   # @ #',
-      '#       #',
-      '#########',
-    ],
-  },
-  {
     id: 9,
-    name: '客厅大扫除',
+    name: '飘窗大太阳',
     map: [
-      '  ##### ',
-      '###   # ',
-      '# $ # ##',
-      '#   $. #',
-      '# .$$. #',
-      '## # . #',
-      ' # @ ###',
-      ' #####  ',
+      '########',
+      '## ..  #',
+      '# $..$ #',
+      '#  ##  #',
+      '# $  $ #',
+      '#  @   #',
+      '########',
     ],
   },
   {
@@ -353,6 +353,31 @@ export class Sokoban {
     return this.boxes.length > 0 && this.boxes.every((b) => this.goals[b.y * this.w + b.x] === 1);
   }
 
+  // 检测未到阳光垫的纸箱是否已推入两面实墙死角或 2×2 实心死锁块（便于新手及时察觉退一步）
+  isDeadBox(box) {
+    if (!box || this.isGoal(box.x, box.y)) return false;
+    const { x, y } = box;
+    const vWall = this.isWall(x, y - 1) || this.isWall(x, y + 1);
+    const hWall = this.isWall(x - 1, y) || this.isWall(x + 1, y);
+    if (vWall && hWall) return true;
+
+    const solid = (cx, cy) => this.isWall(cx, cy) || !!this.boxAt(cx, cy);
+    for (const ox of [-1, 0]) {
+      for (const oy of [-1, 0]) {
+        const x0 = x + ox;
+        const y0 = y + oy;
+        if (solid(x0, y0) && solid(x0 + 1, y0) && solid(x0, y0 + 1) && solid(x0 + 1, y0 + 1)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  hasDeadlock() {
+    return !this.won && this.boxes.some((b) => this.isDeadBox(b));
+  }
+
   canStepOrPush(dx, dy) {
     if (this.won || Math.abs(dx) + Math.abs(dy) !== 1) return false;
     const nx = this.px + dx;
@@ -396,6 +421,7 @@ export class Sokoban {
       this.steps++;
       this.pushes++;
       const onGoal = this.isGoal(bx, by);
+      const deadlock = !onGoal && this.isDeadBox(box);
       this.events.push({
         t: 'push',
         boxId: box.id,
@@ -404,6 +430,7 @@ export class Sokoban {
         bFrom: [nx, ny],
         bTo: [bx, by],
         onGoal,
+        deadlock,
       });
     } else {
       const fx = this.px;

@@ -103,7 +103,13 @@ test('彩虹毛线星（rainbow）与 <= 4 色智能滤色 & 换球 swap', () =>
   assert.ok(dropped && dropped.count === 8, '底下 8 颗悬空球全部雪崩入碗');
   assert.equal(b.stage, 5, '清盘自动进入下一局');
 
-  // 智能滤色：可清顶模式下场上 <= 4 色时，只生成场上还存在的颜色
+  // 智能滤色：可清顶模式下无论剩 5 色还是 2 色，绝不生成场上已不存在的废色
+  const s2 = new Bubble('classic', rngFrom('filter5'));
+  s2.loadStage(2); // 第 2 关仅含 5 色（不含 sesame）
+  for (let i = 0; i < 80; i++) {
+    assert.notEqual(s2.pickColor(false), 'sesame', '5 色关卡不应刷出场上不存在的第 6 色');
+  }
+
   const c = new Bubble('classic', rngFrom('filter'));
   clearBoard(c);
   c.grid[0][0] = 'mint';
@@ -114,17 +120,41 @@ test('彩虹毛线星（rainbow）与 <= 4 色智能滤色 & 换球 swap', () =>
   }
 });
 
-test('模式推进：经典每 7 发下压屋檐与三关通关、无尽每 6 发顶上添新行且拓扑不变、越警戒线失败', () => {
-  // 1. 经典模式每 7 发未清顶屋檐下压 1 行
+test('瞄准预览 aimPath 与 60fps 飞行碰撞 1:1 完全一致，绝不欺骗玩家', () => {
+  for (let i = 0; i < 40; i++) {
+    const g1 = new Bubble('classic', rngFrom(`sync-${i}`));
+    const g2 = Bubble.restore(JSON.parse(JSON.stringify(g1.save())));
+    const ang = -MAX_ANGLE + (2 * MAX_ANGLE * i) / 39;
+    const pts = g1.aimPath(ang, 6);
+    const end = pts[pts.length - 1];
+    assert.equal(end.terminal, true);
+    const pred = g1.snapCell(end.x, end.y, end.hit);
+
+    g2.fire(ang);
+    while (g2.shot && !g2.over) g2.tick(1 / 60);
+    const land = g2.takeEvents().find((e) => e.t === 'land');
+    assert.ok(land && pred);
+    assert.deepEqual([land.r, land.c], pred, `angle=${ang.toFixed(3)} 预览落点与实际飞行不一致`);
+  }
+});
+
+test('模式推进：经典每 8 发下压屋檐（第 7 发预警）与三关通关、无尽每 6 发顶上添新行且拓扑不变、越警戒线失败', () => {
+  // 1. 经典模式第 7 发触发 1 发下压预警，第 8 发未清顶屋檐下压 1 行
   const c = new Bubble('classic', rngFrom('roof'));
   clearBoard(c);
   c.grid[0][0] = 'punpun';
-  const colors = ['blue', 'peach', 'mint', 'milk', 'sesame', 'blue', 'peach'];
+  const colors = ['blue', 'peach', 'mint', 'milk', 'sesame', 'blue', 'peach', 'mint'];
   for (let i = 0; i < 7; i++) {
     c.current = colors[i];
     c.fire(0.35 - (i % 3) * 0.25);
     c.resolveShot();
   }
+  assert.equal(c.roof, 0);
+  assert.equal(c.ceilingWarning, true, '剩 1 发下压时应激活预警震动状态');
+  assert.ok(c.takeEvents().some((e) => e.t === 'ceilingWarn'));
+  c.current = colors[7];
+  c.fire(0.1);
+  c.resolveShot();
   assert.equal(c.roof, 1);
 
   // 2. 经典模式三关全清获胜

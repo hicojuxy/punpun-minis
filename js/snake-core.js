@@ -6,7 +6,7 @@ export const ROWS = 17;
 
 export const GOLD_EVERY = 5;
 export const MINT_OFFSET = 3;
-export const BONUS_TIME = 8;
+export const BONUS_TIME = 10;
 export const MINT_DURATION = 6;
 
 export const DIRS = {
@@ -97,12 +97,12 @@ export class Snake {
     return this.wallSet.has(keyOf(x, y));
   }
 
-  // 平缓好上手的步进间隔：随鱼干数柔和提速，满速仍从容可控
+  // 平缓好上手的步进间隔：0.19s 轻快起步，随鱼干数柔和提速，满速保底 0.105s 触屏滑动从容可控
   get stepTime() {
     if (this.mode === 'zen') {
-      return 0.145 + 0.065 * Math.pow(0.97, this.fishEaten);
+      return 0.14 + 0.06 * Math.pow(0.965, this.fishEaten);
     }
-    return 0.095 + 0.105 * Math.pow(0.955, this.fishEaten);
+    return 0.105 + 0.085 * Math.pow(0.95, this.fishEaten);
   }
 
   get progress() {

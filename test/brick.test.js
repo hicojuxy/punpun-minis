@@ -48,7 +48,28 @@ test('胖胖肚皮反弹：击球点决定反弹角度，且边缘反弹永不�
   g.tick(0.01);
   const spd = Math.hypot(b.vx, b.vy);
   assert.ok(b.vx > 100, '右腹应向右弹');
-  assert.ok(b.vy < 0 && Math.abs(b.vy) >= spd * 0.25, '极端边缘反弹仍有足够纵向速度');
+  assert.ok(b.vy < 0 && Math.abs(b.vy) >= spd * 0.28, '极端边缘反弹仍有足够纵向速度');
+});
+
+test('开局友好度与后期速度上限：第 1 关原地按发球回落仍稳接在肚皮上不会 2 秒秒杀', () => {
+  for (const seed of ['idle-a', 'idle-b', 'idle-c', 'idle-d']) {
+    const g = new Brick('classic', rngFrom(seed));
+    assert.ok(g.baseSpeed >= 290 && g.baseSpeed <= 320, '首关初速应温和好接');
+    g.launch();
+    let bouncedOnPaddle = false;
+    for (let step = 0; step < 220; step++) {
+      g.tick(0.016);
+      for (const e of g.takeEvents()) {
+        if (e.t === 'paddle') bouncedOnPaddle = true;
+      }
+    }
+    assert.equal(g.lives, 3, '开局发球 3.5 秒内未移动也不应直接掉命');
+    assert.equal(bouncedOnPaddle, true, '首球回落应自然弹在胖胖肚皮边缘破局');
+  }
+
+  const late = new Brick('classic', rngFrom('late'));
+  late.stage = 20;
+  assert.ok(late.baseSpeed <= 420, '多轮循环后球速仍封顶在触屏可控范围内');
 });
 
 test('四种砖块特性：纸箱一撞碎、罐头两撞碎、黄金抓板必掉道具、软垫立柱不挡过关', () => {

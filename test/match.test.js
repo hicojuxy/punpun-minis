@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, SIZE, KINDS } from '../js/match-core.js';
+import { Match, SIZE, KINDS, MAX_TIMED_BONUS } from '../js/match-core.js';
 import { rngFrom } from '../js/util.js';
 
 // 用指定花色矩阵设置棋盘（确保可控测试）
@@ -57,7 +57,7 @@ test('合法与非法交换：非法交换回弹且不扣步数，合法交换�
   // 合法交换 (2,0) 与 (3,0)
   assert.equal(g.swap(2, 0, 3, 0), true);
   assert.equal(g.movesLeft, beforeMoves - 1);
-  assert.ok(g.score >= 30);
+  assert.ok(g.score >= 9);
   assert.equal(g.hasAnyMatch(), false, '结算后棋盘应稳定无残留三连');
 });
 
@@ -166,6 +166,21 @@ test('重力下落连锁与九十秒模式连消加时', () => {
   assert.equal(g.swap(3, 4, 4, 4), true);
   assert.ok(g.maxChain >= 2, `应触发至少 2 连消，实际 maxChain=${g.maxChain}`);
   assert.ok(g.left > 50, '九十秒玩法下连消应奖励 +1.5 秒');
+
+  // 超过 60 秒后连消加时衰减，且累计加时严格不超过 MAX_TIMED_BONUS (30s)
+  const late = new Match('timed', rngFrom('late-cap'));
+  late.time = 110;
+  late.left = 20;
+  const rows2 = cleanRows();
+  rows2[4] = [2, 1, 1, 4, 1, 5, 3];
+  rows2[3] = [5, 2, 2, 0, 3, 4, 1];
+  rows2[2] = [1, 4, 5, 3, 2, 0, 4];
+  rows2[5] = [3, 4, 5, 0, 2, 1, 5];
+  rows2[6] = [0, 3, 4, 2, 5, 3, 0];
+  setBoard(late, rows2);
+  late.swap(3, 4, 4, 4);
+  assert.equal(late.left, 20, '100 秒后连消不再无限续命拖堂');
+  assert.ok(late.bonusTimeTotal <= MAX_TIMED_BONUS);
 });
 
 test('死局检测与自动洗牌：无路可走时自动重排并保证有解无预消', () => {

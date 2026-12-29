@@ -304,6 +304,9 @@ export class BubbleGame {
         });
         this.ui.say(`震落 ${e.count} 颗悬空毛球，加 ${e.pts} 分`);
       }
+      if (e.t === 'ceilingWarn') {
+        this.ui.say(c.mode === 'endless' ? '注意！下一发顶上要推下新毛球啦' : '注意！下一发屋檐要往下压一行啦');
+      }
       if (e.t === 'ceiling' || e.t === 'pushRow') {
         play('push');
         this.fx.shake = Math.max(this.fx.shake, 0.18);
@@ -518,10 +521,23 @@ export class BubbleGame {
   }
 
   drawCeilingBeam(g, c) {
-    if (c.roof <= 0) return;
+    const warnJitter = c.ceilingWarning && !this.ui.calm ? Math.sin(this.clock * 34) * 2 : 0;
+    if (c.roof <= 0) {
+      if (c.ceilingWarning) {
+        g.save();
+        g.translate(warnJitter, 0);
+        rr(g, FIELD_X + 4, FIELD_Y + 2, FIELD_W - 8, 8, 4);
+        g.fillStyle = 'rgba(226,85,72,.35)';
+        g.fill();
+        g.restore();
+      }
+      return;
+    }
     const dark = isDark();
     const edge = dark ? '#090e0c' : INK;
     const h = c.roof * ROW_H;
+    g.save();
+    g.translate(warnJitter, 0);
     // 压下来的木横梁与挂绳
     g.fillStyle = dark ? 'rgba(20,28,25,.78)' : 'rgba(244,228,198,.85)';
     g.fillRect(FIELD_X + 2, FIELD_Y + 2, FIELD_W - 4, h - 2);
@@ -536,16 +552,17 @@ export class BubbleGame {
     }
 
     rr(g, FIELD_X + 2, FIELD_Y + h - 14, FIELD_W - 4, 14, 5);
-    g.fillStyle = dark ? '#694d34' : '#E3B27C';
+    g.fillStyle = c.ceilingWarning ? (dark ? '#8a4a3c' : '#F29F7E') : (dark ? '#694d34' : '#E3B27C');
     g.fill();
     g.strokeStyle = edge;
     g.lineWidth = 2.4;
     g.stroke();
+    g.restore();
   }
 
   drawAimGuide(g, c) {
     if (c.shot || c.over) return;
-    const pts = c.aimPath(c.angle, 1);
+    const pts = c.aimPath(c.angle, 3);
     if (pts.length < 2) return;
     const dark = isDark();
     const dotCol = c.current === RAINBOW ? '#FFD670' : COATS[c.current]?.bg || '#FFFDF7';
@@ -577,13 +594,15 @@ export class BubbleGame {
     }
 
     const end = pts[pts.length - 1];
-    g.beginPath();
-    g.arc(end.x, end.y, R * 0.72, 0, Math.PI * 2);
-    g.strokeStyle = dotCol;
-    g.lineWidth = 2.2;
-    g.setLineDash([4, 4]);
-    g.stroke();
-    g.setLineDash([]);
+    if (end.terminal !== false) {
+      g.beginPath();
+      g.arc(end.x, end.y, R * 0.72, 0, Math.PI * 2);
+      g.strokeStyle = dotCol;
+      g.lineWidth = 2.2;
+      g.setLineDash([4, 4]);
+      g.stroke();
+      g.setLineDash([]);
+    }
   }
 
   drawLauncher(g, c) {
@@ -609,14 +628,18 @@ export class BubbleGame {
     this.drawBall(g, SWAP_X, SWAP_Y - 2, c.nextBubble, 'open', 0.72);
     text(g, '换球', SWAP_X, SWAP_Y + 17, 11, dark ? '#b8c2b9' : '#5B5247', { weight: 800 });
 
-    // 右边下压倒计时小爪牌
-    const px = LAUNCH_X + 96;
+    // 右边下压倒计时小爪牌（剩 1 发时轻颤预警）
+    const warn = c.ceilingWarning;
+    const jx = warn && !calm ? Math.sin(this.clock * 32) * 1.6 : 0;
+    const px = LAUNCH_X + 96 + jx;
     const py = SWAP_Y + 4;
     rr(g, px - 38, py - 18, 76, 36, 11);
-    g.fillStyle = dark ? 'rgba(32,44,39,.88)' : 'rgba(255,253,247,.9)';
+    g.fillStyle = warn
+      ? (dark ? 'rgba(84,38,34,.92)' : 'rgba(255,235,228,.96)')
+      : (dark ? 'rgba(32,44,39,.88)' : 'rgba(255,253,247,.9)');
     g.fill();
-    g.strokeStyle = edge;
-    g.lineWidth = 2;
+    g.strokeStyle = warn ? '#E25548' : edge;
+    g.lineWidth = warn ? 2.5 : 2;
     g.stroke();
     drawPaw(g, 11, c.shotsLeftToStep <= 2 ? '#FF8B7B' : '#E59A4C');
     const stepWord = c.mode === 'endless' ? `${c.shotsLeftToStep} 发添新` : `${c.shotsLeftToStep} 发下压`;
@@ -704,14 +727,15 @@ export class BubbleGame {
 
     this.drawAimGuide(g, c);
 
-    // 场上所有六角猫毛球
-    const gridMood = c.over && !c.won ? 'shock' : c.danger > 0.7 ? 'shock' : 'open';
+    // 场上所有六角猫毛球（剩 1 发下压时整串毛球轻轻发颤预警）
+    const gridJitter = c.ceilingWarning && !this.ui.calm ? Math.sin(this.clock * 34) * 1.5 : 0;
+    const gridMood = c.over && !c.won ? 'shock' : c.danger > 0.7 || c.ceilingWarning ? 'shock' : 'open';
     for (let r = 0; r < c.grid.length; r++) {
       const row = c.grid[r];
       for (let col = 0; col < row.length; col++) {
         const type = row[col];
         if (!type) continue;
-        const bx = c.cellX(r, col);
+        const bx = c.cellX(r, col) + gridJitter;
         const by = c.cellY(r);
         const blink = (r * 7 + col * 3 + Math.floor(this.clock * 2)) % 29 === 0 && gridMood === 'open' ? 'sleep' : gridMood;
         this.drawBall(g, bx, by, type, blink);

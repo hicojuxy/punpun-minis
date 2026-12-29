@@ -123,13 +123,33 @@ test('鱼干狂欢（Fever）：10 连击开启 6 秒双倍分、双倍刷怪率
   g.tick(0.52);
   assert.ok(g.slots.some(Boolean), '狂欢期间刷怪速度翻倍');
 
-  // 跑完剩余狂欢时间后恢复常态
+  // 跑完剩余狂欢时间后恢复常态，且狂欢进行中的拍击不会无限重置狂欢倒计时
+  g.slots[1] = null;
+  g.spawnIn(1, 'friend', 'blue');
+  g.tick(1.5);
+  const feverLeft = g.fever;
+  g.boop(1);
+  assert.equal(g.fever, feverLeft, '狂欢期间拍中不应重置为满额狂欢，杜绝永动锁死');
+
   g.tick(FEVER_TIME);
   assert.equal(g.fever, 0);
   assert.ok(g.takeEvents().some((e) => e.t === 'feverEnd'));
 });
 
-test('三种模式规则：限时结束、爱心逃跑扣心与满 400 分回心、呼噜模式零陷阱', () => {
+test('探头可见时长曲线：起步从容约 1.35s，满难度收紧仍保底 >= 0.80s 适合手机拇指', () => {
+  const early = new Whack('classic', () => 0.5);
+  const v0 = early.spawnIn(0, 'friend', 'blue');
+  const win0 = v0.upDur + v0.peekDur + v0.downDur;
+  assert.ok(win0 >= 1.3 && win0 <= 1.4, `起步可见窗口应约 1.35s，实为 ${win0}`);
+
+  const late = new Whack('classic', () => 0);
+  late.time = 60; // hard = 1
+  const v1 = late.spawnIn(1, 'friend', 'blue');
+  const win1 = v1.upDur + v1.peekDur + v1.downDur;
+  assert.ok(win1 >= 0.8 && win1 <= 0.9, `满难度保底可见窗口应约 0.80s 且绝不低于 0.55s，实为 ${win1}`);
+});
+
+test('三种模式规则：限时结束、爱心逃跑扣心（狂欢奖励波除外）与满 280 分回心、呼噜模式零陷阱', () => {
   // 1. 经典模式 60 秒结束
   const classic = new Whack('classic', rngFrom('m1'));
   classic.tick(60.1);
@@ -146,6 +166,13 @@ test('三种模式规则：限时结束、爱心逃跑扣心与满 400 分回心
   assert.equal(lives.lives, 3);
   lives.addScore(HEART_EVERY);
   assert.equal(lives.lives, 3, '爱心不超过上限 3');
+
+  // 狂欢奖励波刷出的馋猫缩回不扣心
+  lives.startFever();
+  const feverCat = lives.spawnIn(4, 'friend', 'peach');
+  lives.fever = 0; // 即使缩回瞬间狂欢刚结束，狂欢波刷出的猫也不扣心
+  lives.tick(feverCat.upDur + feverCat.peekDur + feverCat.downDur + 0.05);
+  assert.equal(lives.lives, 3, '狂欢奖励波馋猫缩回不应扣心');
 
   for (let i = 0; i < 3; i++) {
     lives.slots[i] = null;

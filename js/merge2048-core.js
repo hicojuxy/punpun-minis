@@ -5,7 +5,7 @@ export const UNDO_MAX = 2;
 export const MODES = {
   classic: { name: '经典四格窝', desc: '4×4 软垫滑出大胖胖，合出 2048 后还能继续冲高分。', size: 4, limit: 0 },
   big: { name: '大猫别墅', desc: '5×5 宽敞猫窝，更容易蹦出 4 和 8，爽快合成大家族！', size: 5, limit: 0 },
-  steps: { name: '百步冲分', desc: '4×4 软垫限走 100 步，步步精打细算拿高分。', size: 4, limit: 100 },
+  steps: { name: '百步冲分', desc: '4×4 软垫限走 100 步，高阶零食起步，步步精打细算拿高分。', size: 4, limit: 100 },
 };
 
 // 11 阶萌趣形态（超过 2048 的更高阶继续沿用真神大胖胖皇冠造型）
@@ -44,6 +44,7 @@ export class Merge2048 {
     this.score = 0;
     this.moves = 0;
     this.undos = 1;
+    this.undoRewardedMove = 0;
     this.prev = null;
     this.reached2048 = false;
     this.maxTile = 0;
@@ -76,6 +77,11 @@ export class Merge2048 {
 
   spawnValue() {
     const r = this.rng();
+    if (this.mode === 'steps') {
+      if (r < 0.12) return 8;
+      if (r < 0.56) return 16;
+      return 32;
+    }
     if (this.mode === 'big') {
       if (r < 0.72) return 2;
       if (r < 0.94) return 4;
@@ -181,10 +187,13 @@ export class Merge2048 {
     this.moves++;
 
     let undoGain = 0;
-    if (highMerges > 0 && this.undos < UNDO_MAX) {
-      const before = this.undos;
-      this.undos = Math.min(UNDO_MAX, this.undos + highMerges);
-      undoGain = this.undos - before;
+    if (highMerges > 0 && this.moves > this.undoRewardedMove) {
+      this.undoRewardedMove = this.moves;
+      if (this.undos < UNDO_MAX) {
+        const before = this.undos;
+        this.undos = Math.min(UNDO_MAX, this.undos + highMerges);
+        undoGain = this.undos - before;
+      }
     }
 
     const spawned = this.spawnTile();
@@ -240,6 +249,7 @@ export class Merge2048 {
       score: this.score,
       moves: this.moves,
       undos: this.undos,
+      undoRewardedMove: this.undoRewardedMove,
       reached2048: this.reached2048,
       prev: this.prev
         ? {
@@ -277,6 +287,8 @@ export class Merge2048 {
       const lim = MODES[d.mode].limit;
       if (lim && d.moves >= lim) return null;
       if (!Number.isInteger(d.undos) || d.undos < 0 || d.undos > UNDO_MAX) return null;
+      const undoRewardedMove = d.undoRewardedMove === undefined ? 0 : d.undoRewardedMove;
+      if (!Number.isInteger(undoRewardedMove) || undoRewardedMove < 0) return null;
       if (typeof d.reached2048 !== 'boolean') return null;
 
       let prev = null;
@@ -297,6 +309,7 @@ export class Merge2048 {
       g.score = d.score;
       g.moves = d.moves;
       g.undos = d.undos;
+      g.undoRewardedMove = undoRewardedMove;
       g.reached2048 = d.reached2048;
       g.prev = prev;
       g.maxTile = maxInGrid(g.grid);

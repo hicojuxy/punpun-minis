@@ -728,7 +728,7 @@ export class WhackGame {
     const label = hot
       ? `鱼干狂欢 ×2 · ${c.fever.toFixed(1)}s`
       : c.combo >= 2
-        ? `连拍 ×${c.combo}（满 10 连狂欢）`
+        ? `连拍 ×${c.combo}（狂欢槽 ${c.feverMeter}/${FEVER_MAX}）`
         : '连拍攒满开启鱼干狂欢';
     text(g, label, VIEW_W / 2, by + bh / 2 + 0.5, 13, hot ? '#FFFDF7' : dark ? '#d7d2c6' : '#4A3B2A', {
       stroke: hot ? edge : undefined,

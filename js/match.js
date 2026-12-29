@@ -38,6 +38,7 @@ export class MatchGame {
     this.fx = new Fx();
     this.cache = new Map();
     this.anims = [];
+    this.queuedSwap = null;
     this.sel = null;
     this.cur = null;
     this.idle = 0;
@@ -90,6 +91,7 @@ export class MatchGame {
     if (!saved) store.del('match.save');
     this.fx.clear();
     this.anims = [];
+    this.queuedSwap = null;
     this.sel = null;
     this.cur = null;
     this.idle = 0;
@@ -129,8 +131,12 @@ export class MatchGame {
     this.bg = null;
   }
 
+  get locked() {
+    return this.core.over || this.ending > 0 || this.pendingOver;
+  }
+
   get busy() {
-    return this.core.over && this.ending > 0 ? true : this.anims.length > 0 || this.ending > 0 || this.pendingOver;
+    return this.locked || this.anims.length > 0;
   }
 
   cellCenter(x, y) {
@@ -172,7 +178,7 @@ export class MatchGame {
       this.triggerHint();
       return true;
     }
-    if (this.busy || this.core.over) return true;
+    if (this.locked) return true;
 
     if (!this.cur) {
       this.cur = this.sel ? { ...this.sel } : { x: 3, y: 3 };
@@ -184,7 +190,7 @@ export class MatchGame {
         const ny = this.sel.y + step[1];
         if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
           this.cur = { x: nx, y: ny };
-          this.trySwap(this.sel.x, this.sel.y, nx, ny);
+          this.requestSwap(this.sel.x, this.sel.y, nx, ny);
         }
       } else {
         this.cur = {
@@ -201,7 +207,7 @@ export class MatchGame {
       this.sel = null;
       play('unflag');
     } else if (this.sel && Math.abs(this.sel.x - this.cur.x) + Math.abs(this.sel.y - this.cur.y) === 1) {
-      this.trySwap(this.sel.x, this.sel.y, this.cur.x, this.cur.y);
+      this.requestSwap(this.sel.x, this.sel.y, this.cur.x, this.cur.y);
     } else {
       this.sel = { ...this.cur };
       play('open');
@@ -221,7 +227,7 @@ export class MatchGame {
     };
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.ui.running() || e.button !== 0 || this.busy || this.core.over) return;
+      if (!this.ui.running() || e.button !== 0 || this.locked) return;
       const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
       const cell = toCell(px, py);
       if (!cell) {
@@ -233,9 +239,9 @@ export class MatchGame {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
 
-      // 若已选中相邻的一格，直接交换
+      // 若已选中相邻的一格，直接交换（下落收尾期间自动入队无缝衔接）
       if (this.sel && Math.abs(this.sel.x - cell.x) + Math.abs(this.sel.y - cell.y) === 1) {
-        this.trySwap(this.sel.x, this.sel.y, cell.x, cell.y);
+        this.requestSwap(this.sel.x, this.sel.y, cell.x, cell.y);
         p = null;
         return;
       }
@@ -247,17 +253,17 @@ export class MatchGame {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!p || p.id !== e.pointerId || p.swapped || !this.ui.running() || this.busy) return;
+      if (!p || p.id !== e.pointerId || p.swapped || !this.ui.running() || this.locked) return;
       const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
       const dx = px - p.sx;
       const dy = py - p.sy;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < CELL * 0.36) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < CELL * 0.34) return;
       const dir = Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
       const nx = p.cell.x + dir[0];
       const ny = p.cell.y + dir[1];
       p.swapped = true;
       if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) {
-        this.trySwap(p.cell.x, p.cell.y, nx, ny);
+        this.requestSwap(p.cell.x, p.cell.y, nx, ny);
       }
     });
 
@@ -273,6 +279,16 @@ export class MatchGame {
     this.canvas.addEventListener('lostpointercapture', end);
   }
 
+  requestSwap(x1, y1, x2, y2) {
+    if (this.locked) return;
+    if (this.anims.length > 0) {
+      this.queuedSwap = [x1, y1, x2, y2];
+      this.sel = null;
+      return;
+    }
+    this.trySwap(x1, y1, x2, y2);
+  }
+
   trySwap(x1, y1, x2, y2) {
     if (this.busy || this.core.over) return;
     const before = this.core.snapshot();
@@ -285,7 +301,7 @@ export class MatchGame {
       this.sel = null;
       play('bonk');
       buzz(12);
-      this.anims.push({ type: 'badSwap', board: before, x1, y1, x2, y2, t: 0, dur: 0.22 });
+      this.anims.push({ type: 'badSwap', board: before, x1, y1, x2, y2, t: 0, dur: 0.18 });
       return;
     }
 
@@ -293,12 +309,12 @@ export class MatchGame {
     play('move');
     for (const e of evs) {
       if (e.t === 'swap') {
-        this.anims.push({ type: 'swap', board: before, x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, t: 0, dur: 0.14 });
+        this.anims.push({ type: 'swap', board: before, x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, t: 0, dur: 0.12 });
       } else if (e.t === 'wave') {
-        this.anims.push({ type: 'pop', wave: e, t: 0, dur: 0.18, started: false });
-        this.anims.push({ type: 'drop', wave: e, t: 0, dur: 0.18, started: false });
+        this.anims.push({ type: 'pop', wave: e, t: 0, dur: 0.15, started: false });
+        this.anims.push({ type: 'drop', wave: e, t: 0, dur: 0.15, started: false });
       } else if (e.t === 'shuffle') {
-        this.anims.push({ type: 'shuffle', board: e.board, t: 0, dur: 0.34, started: false });
+        this.anims.push({ type: 'shuffle', board: e.board, t: 0, dur: 0.3, started: false });
       } else if (e.t === 'over') {
         this.pendingOver = true;
       }
@@ -353,7 +369,7 @@ export class MatchGame {
       this.fx.word(`步数 +${w.bonusMoves}`, VIEW_W / 2, BY + 18, { size: 22, color: '#9FE3D8', life: 1.2 });
     }
     if (w.bonusTime > 0) {
-      this.fx.word('+1.5 秒', VIEW_W - 70, 96, { size: 19, color: '#9FE3D8', life: 0.95 });
+      this.fx.word(`+${Number(w.bonusTime.toFixed(1))} 秒`, VIEW_W - 70, 96, { size: 19, color: '#9FE3D8', life: 0.95 });
     }
   }
 
@@ -363,6 +379,14 @@ export class MatchGame {
     this.fx.tick(dt);
 
     if (running) {
+      // 90 秒倒计时按真实时间持续推进，不会因连消动画停表导致无限拖堂
+      if (!this.core.over) {
+        this.core.tick(dt);
+        for (const e of this.core.takeEvents()) {
+          if (e.t === 'over') this.pendingOver = true;
+        }
+      }
+
       if (this.anims.length > 0) {
         const cur = this.anims[0];
         if (!cur.started) {
@@ -377,21 +401,31 @@ export class MatchGame {
         cur.t += dt;
         if (cur.t >= cur.dur) {
           this.anims.shift();
-          if (!this.anims.length && this.keepSoon) {
-            this.keepSoon = false;
-            this.keep();
+          if (!this.anims.length) {
+            if (this.keepSoon) {
+              this.keepSoon = false;
+              this.keep();
+            }
+            if (this.queuedSwap && !this.locked) {
+              const q = this.queuedSwap;
+              this.queuedSwap = null;
+              this.trySwap(q[0], q[1], q[2], q[3]);
+            }
           }
         }
-      } else {
-        this.core.tick(dt);
-        for (const e of this.core.takeEvents()) {
-          if (e.t === 'over') this.pendingOver = true;
+      } else if (!this.core.over) {
+        if (this.queuedSwap && !this.locked) {
+          const q = this.queuedSwap;
+          this.queuedSwap = null;
+          this.trySwap(q[0], q[1], q[2], q[3]);
+        } else {
+          this.idle += dt;
         }
-        if (!this.core.over) this.idle += dt;
       }
 
       if (this.pendingOver && !this.anims.length && this.ending <= 0) {
         this.pendingOver = false;
+        this.queuedSwap = null;
         play('win');
         this.sel = null;
         this.ending = 0.85;
@@ -889,8 +923,8 @@ export class MatchGame {
 
     this.drawBoardState(g);
 
-    // 选中框与键盘光标
-    if (this.sel && !this.anims.length) {
+    // 选中框（连消收尾时也即时显示预选反馈，方便快手衔接下一拍）与键盘光标
+    if (this.sel && !this.locked) {
       const [px, py] = this.cellCenter(this.sel.x, this.sel.y);
       const z = this.ui.calm ? 0 : Math.sin(this.clock * 8) * 1.5;
       rr(g, px - CELL / 2 + 2 - z, py - CELL / 2 + 2 - z, CELL - 4 + z * 2, CELL - 4 + z * 2, 13);

@@ -107,6 +107,27 @@ test('拍垫悔步：开局 1 次，合出 128+ 奖励 +1（上限 2 次），�
   assert.equal(g.score, 500);
   assert.equal(g.undos, 0);
   assert.equal(g.undo(), false);
+
+  // 防刷悔步经济校验：反复撤销并重合同一手 64+64->128 不会无限白嫖悔步次数
+  const farm = new Merge2048('classic', rngFrom('no-farm'));
+  farm.grid = [
+    [64, 64, 0, 0],
+    [2, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+  ];
+  farm.undos = 1;
+  assert.equal(farm.slide('left'), true); // 首次合出 128：1 -> 2
+  assert.equal(farm.undos, 2);
+  assert.equal(farm.undo(), true); // 消耗 1 次：2 -> 1
+  assert.equal(farm.undos, 1);
+  assert.equal(farm.slide('left'), true); // 同一拍重滑合出 128 不重复发放：保持 1
+  assert.equal(farm.undos, 1);
+  assert.equal(farm.undo(), true); // 消耗最后 1 次：1 -> 0
+  assert.equal(farm.undos, 0);
+  assert.equal(farm.slide('left'), true); // 仍不发放：保持 0
+  assert.equal(farm.undos, 0);
+  assert.equal(farm.undo(), false);
 });
 
 test('达成 2048 触发庆祝里程碑且不中断游戏，无路可走才结束', () => {
@@ -153,6 +174,19 @@ test('百步冲分与大猫别墅模式：100 步准时收工，5×5 可刷出 4
   assert.equal(steps.stepsLeft, 0);
   assert.equal(steps.over, true);
   assert.ok(steps.takeEvents().some((e) => e.t === 'over' && e.reason === 'steps'));
+
+  // 百步冲分刷出 8/16/32 高阶起步块，保证 100 步内有充足数值上限冲刺 512~2048
+  const stepSpawns = new Set();
+  let stepSum = 0;
+  const stepRng = rngFrom('steps-spawn');
+  const stepsCheck = new Merge2048('steps', stepRng);
+  for (let i = 0; i < 100; i++) {
+    const v = stepsCheck.spawnValue();
+    stepSpawns.add(v);
+    stepSum += v;
+  }
+  assert.ok(stepSpawns.has(8) && stepSpawns.has(16) && stepSpawns.has(32));
+  assert.ok(stepSum >= 1500, '百步冲分 100 步总刷块量应足以合出 1024~2048');
 
   // 大猫别墅刷块分布包含 2、4、8
   const big = new Merge2048('big', rngFrom('big-spawn'));

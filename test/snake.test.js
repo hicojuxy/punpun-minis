@@ -24,9 +24,10 @@ test('吃小鱼干：加分、长身体、累计鱼干数并柔和提速', () =>
   assert.deepEqual(g.body[0], { x: 8, y: 8 });
   assert.ok(g.stepTime < t0 && g.stepTime >= 0.095);
 
-  // 满速曲线检查：吃 100 条鱼干后依然保持休闲可玩的从容节奏
+  // 满速曲线检查：0.19s 起步，吃 100 条鱼干后依然保底 >= 0.105s，触屏滑动从容可控
+  assert.ok(Math.abs(t0 - 0.19) < 0.005);
   g.fishEaten = 100;
-  assert.ok(g.stepTime >= 0.095 && g.stepTime < 0.11);
+  assert.ok(g.stepTime >= 0.105 && g.stepTime < 0.11);
 });
 
 test('两步转向队列：快速连按「上 -> 左」顺滑折返，不会 180 度误撞脖子', () => {
@@ -58,7 +59,8 @@ test('限时奖励：第 3 条鱼出猫薄荷球，每 5 条鱼必出黄金冻�
   assert.equal(g.fishEaten, 3);
   assert.ok(g.bonus && g.bonus.type === 'mint' && g.bonus.t === BONUS_TIME);
 
-  // 超时 8 秒后消失
+  // 限时充裕（>= 10 秒可横跨对角线），超时后自动消失
+  assert.ok(BONUS_TIME >= 10);
   g.dir = { dx: 0, dy: -1 };
   g.bonus = { type: 'mint', x: 1, y: 1, t: 0.2, total: BONUS_TIME };
   g.tick(0.25);
@@ -169,6 +171,20 @@ test('纸箱迷宫与午后散步模式：对称障碍加分、四边穿墙散�
   box.dir = { dx: 0, dy: 1 }; // (2,2) 是纸箱
   assert.equal(box.step(), false);
   assert.equal(box.over, true);
+
+  // 纸箱迷宫拓扑检查：全图任意非障碍格至少有 2 个相邻出口，绝无一格死胡同陷阱
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (box.isWall(x, y)) continue;
+      let openNeighbors = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !box.isWall(nx, ny)) openNeighbors++;
+      }
+      assert.ok(openNeighbors >= 2, `格子 (${x},${y}) 出口数应 >= 2，实为 ${openNeighbors}`);
+    }
+  }
 
   // 午后散步四边穿墙
   const zen = new Snake('zen', rngFrom('zen'));

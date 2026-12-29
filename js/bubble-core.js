@@ -17,15 +17,16 @@ export const COLORS = ['punpun', 'blue', 'peach', 'mint', 'milk', 'sesame'];
 export const RAINBOW = 'rainbow';
 const ALL_TYPES = [...COLORS, RAINBOW];
 
-const HIT_DIST = R * 1.78;
+// 略小于 2R（< √3·R ≈ 1.732R），让 30°~45° 斜角擦边球能顺滑钻进六角窝袋而不挂在前沿唇边
+export const HIT_DIST = R * 1.72;
 const STEP = 3;
 const SPEED = 880;
 const GRID_CAP = MAX_ROWS + 4;
 
 export const MODES = {
-  classic: { name: '窗台清泡泡', desc: '清空窗台上的三关毛球，每 7 发未清顶屋檐会往下压一行。', stages: 3, stepEvery: 7 },
+  classic: { name: '窗台清泡泡', desc: '清空窗台上的三关毛球，每 8 发未清顶屋檐会往下压一行。', stages: 3, stepEvery: 8 },
   endless: { name: '源源毛球', desc: '每 6 发从顶上推下一行新毛球，切断挂钩制造大串雪崩！', stepEvery: 6 },
-  puzzle: { name: '巧射十局', desc: '5 局精巧悬空残局，借墙壁反弹切断顶上挂钩，一发震落满碗毛球！', stages: 5, stepEvery: 7 },
+  puzzle: { name: '巧射十局', desc: '5 局精巧悬空残局，借墙壁反弹切断顶上挂钩，一发震落满碗毛球！', stages: 5, stepEvery: 8 },
 };
 
 // P=punpun, B=blue, E=peach, M=mint, K=milk, S=sesame, *=rainbow, .=空
@@ -189,6 +190,10 @@ export class Bubble {
     return Math.max(1, MODES[this.mode].stepEvery - this.stepShots);
   }
 
+  get ceilingWarning() {
+    return !this.over && this.shotsLeftToStep === 1;
+  }
+
   initMode() {
     this.parity = 0;
     this.roof = 0;
@@ -270,8 +275,10 @@ export class Bubble {
   pickColor(allowRainbow = true) {
     if (allowRainbow && this.rng() < 0.055) return RAINBOW;
     const onBoard = this.boardColors();
-    // 可清顶模式下，场上只剩 <= 4 种颜色时，只生成场上还存在的颜色
-    const pool = this.clearable && onBoard.length > 0 && onBoard.length <= 4 ? onBoard : COLORS;
+    // 可清顶模式下绝不生成场上已不存在的废色；无尽模式也优先从场上已有颜色抽取
+    const pool = this.clearable
+      ? (onBoard.length > 0 ? onBoard : COLORS)
+      : (onBoard.length >= 3 ? onBoard : COLORS.slice(0, 5));
     return pool[Math.floor(this.rng() * pool.length)];
   }
 
@@ -311,10 +318,10 @@ export class Bubble {
     const r0 = Math.max(0, approx - 2);
     const r1 = Math.min(this.grid.length - 1, approx + 2);
     let hit = null;
-    let best = HIT_DIST;
+    let best = HIT_DIST + 1e-5;
     for (let r = r0; r <= r1; r++) {
       const cy = this.cellY(r);
-      if (Math.abs(cy - y) > HIT_DIST) continue;
+      if (Math.abs(cy - y) > HIT_DIST + 1e-5) continue;
       const row = this.grid[r];
       for (let c = 0; c < row.length; c++) {
         if (!row[c]) continue;
@@ -328,12 +335,89 @@ export class Bubble {
     return hit;
   }
 
-  // 返回折线轨迹点：发射口 ->（至多 maxBounces 次墙壁反弹点）-> 落点
-  aimPath(angle = this.angle, maxBounces = 1) {
-    const a = clamp(angle, -MAX_ANGLE, MAX_ANGLE);
+  // 连续几何射线求交：瞄准预览 aimPath 与逐帧飞行 stepShot 100% 共用同一碰撞核，杜绝帧率误差与瞄准撒谎
+  traceNextHit(x, y, dx, dy) {
     const minX = FIELD_X + R;
     const maxX = FIELD_X + FIELD_W - R;
     const topY = this.ceilY;
+
+    let tWall = Infinity;
+    let wallX = x;
+    if (dx < -1e-9) {
+      tWall = Math.max(0, (minX - x) / dx);
+      wallX = minX;
+    } else if (dx > 1e-9) {
+      tWall = Math.max(0, (maxX - x) / dx);
+      wallX = maxX;
+    }
+
+    const tCeil = dy < -1e-9 ? Math.max(0, (topY - y) / dy) : Infinity;
+
+    let tBubble = Infinity;
+    let bestD2 = Infinity;
+    let bestHit = null;
+    const r2 = HIT_DIST * HIT_DIST;
+
+    for (let r = 0; r < this.grid.length; r++) {
+      const row = this.grid[r];
+      const cy = this.cellY(r);
+      const oy = cy - y;
+      for (let c = 0; c < row.length; c++) {
+        if (!row[c]) continue;
+        const cx = this.cellX(r, c);
+        const ox = cx - x;
+        const d2 = ox * ox + oy * oy;
+        const proj = ox * dx + oy * dy;
+        if (d2 <= r2) {
+          if (proj > -R * 0.35 && (tBubble > 0 || d2 < bestD2)) {
+            tBubble = 0;
+            bestD2 = d2;
+            bestHit = [r, c];
+          }
+          continue;
+        }
+        if (proj <= 0) continue;
+        const perp2 = d2 - proj * proj;
+        if (perp2 > r2) continue;
+        const t = proj - Math.sqrt(Math.max(0, r2 - perp2));
+        if (t >= 0 && (t < tBubble - 1e-7 || (Math.abs(t - tBubble) <= 1e-7 && d2 < bestD2))) {
+          tBubble = t;
+          bestD2 = d2;
+          bestHit = [r, c];
+        }
+      }
+    }
+
+    if (tBubble <= tCeil && tBubble <= tWall) {
+      return {
+        type: 'bubble',
+        t: tBubble,
+        x: clamp(x + dx * tBubble, minX, maxX),
+        y: y + dy * tBubble,
+        hit: bestHit,
+      };
+    }
+    if (tCeil <= tWall) {
+      return {
+        type: 'ceil',
+        t: tCeil,
+        x: clamp(x + dx * tCeil, minX, maxX),
+        y: topY,
+        hit: null,
+      };
+    }
+    return {
+      type: 'wall',
+      t: tWall,
+      x: wallX,
+      y: y + dy * tWall,
+      hit: null,
+    };
+  }
+
+  // 返回折线轨迹点：发射口 ->（至多 maxBounces 次墙壁反弹点）-> 落点
+  aimPath(angle = this.angle, maxBounces = 1) {
+    const a = clamp(angle, -MAX_ANGLE, MAX_ANGLE);
     let x = LAUNCH_X;
     let y = LAUNCH_Y;
     let dx = Math.sin(a);
@@ -341,33 +425,20 @@ export class Bubble {
     let bounces = 0;
     const pts = [{ x, y }];
 
-    for (let i = 0; i < 600; i++) {
-      const nx = x + dx * STEP;
-      const ny = y + dy * STEP;
-      if (nx < minX || nx > maxX) {
-        const wallX = nx < minX ? minX : maxX;
-        const frac = dx !== 0 ? (wallX - x) / (nx - x) : 0;
-        const wallY = y + (ny - y) * clamp(frac, 0, 1);
-        pts.push({ x: wallX, y: wallY });
+    for (let guard = 0; guard < 24; guard++) {
+      const ev = this.traceNextHit(x, y, dx, dy);
+      if (!Number.isFinite(ev.t)) break;
+      pts.push({ x: ev.x, y: ev.y, terminal: ev.type !== 'wall', hit: ev.hit });
+      if (ev.type === 'wall') {
         if (bounces >= maxBounces) return pts;
         bounces++;
-        x = nx < minX ? minX + (minX - nx) : maxX - (nx - maxX);
-        y = ny;
+        x = ev.x;
+        y = ev.y;
         dx = -dx;
       } else {
-        x = nx;
-        y = ny;
-      }
-      if (y <= topY) {
-        pts.push({ x: clamp(x, minX, maxX), y: topY });
-        return pts;
-      }
-      if (this.findHitBubble(x, y)) {
-        pts.push({ x, y });
         return pts;
       }
     }
-    pts.push({ x, y });
     return pts;
   }
 
@@ -517,37 +588,26 @@ export class Bubble {
   stepShot(dist) {
     const s = this.shot;
     if (!s) return;
-    const minX = FIELD_X + R;
-    const maxX = FIELD_X + FIELD_W - R;
-    const topY = this.ceilY;
     let left = dist;
+    let guard = 0;
 
-    while (left > 0 && this.shot) {
-      const d = Math.min(STEP, left);
-      left -= d;
-      s.x += s.dx * d;
-      s.y += s.dy * d;
-      if (s.x < minX) {
-        s.x = minX + (minX - s.x);
-        s.dx = -s.dx;
-        this.emit('bounce', { x: minX, y: s.y });
-      } else if (s.x > maxX) {
-        s.x = maxX - (s.x - maxX);
-        s.dx = -s.dx;
-        this.emit('bounce', { x: maxX, y: s.y });
-      }
-      if (s.y <= topY) {
-        s.y = topY;
-        const landed = s;
-        this.shot = null;
-        this.landShot(landed.x, landed.y, landed.color, null);
+    while (left > 1e-7 && this.shot && guard++ < 32) {
+      const ev = this.traceNextHit(s.x, s.y, s.dx, s.dy);
+      if (!Number.isFinite(ev.t) || ev.t > left) {
+        s.x += s.dx * left;
+        s.y += s.dy * left;
         return;
       }
-      const hit = this.findHitBubble(s.x, s.y);
-      if (hit) {
+      s.x = ev.x;
+      s.y = ev.y;
+      left -= ev.t;
+      if (ev.type === 'wall') {
+        s.dx = -s.dx;
+        this.emit('bounce', { x: ev.x, y: ev.y });
+      } else {
         const landed = s;
         this.shot = null;
-        this.landShot(landed.x, landed.y, landed.color, hit);
+        this.landShot(landed.x, landed.y, landed.color, ev.hit);
         return;
       }
     }
@@ -655,12 +715,14 @@ export class Bubble {
         this.roof++;
         this.emit('ceiling', { roof: this.roof });
       }
+    } else if (this.shotsLeftToStep === 1) {
+      this.emit('ceilingWarn', { left: 1 });
     }
 
-    // 清顶模式剩 <= 4 色时，顺手把预备球里已经绝迹的颜色换成场上还剩的颜色
+    // 清顶模式下顺手把预备球里已经绝迹的颜色换成场上还剩的颜色，杜绝发废球
     if (this.clearable) {
       const rem = this.boardColors();
-      if (rem.length > 0 && rem.length <= 4) {
+      if (rem.length > 0) {
         if (this.current !== RAINBOW && !rem.includes(this.current)) {
           this.current = rem[Math.floor(this.rng() * rem.length)];
         }

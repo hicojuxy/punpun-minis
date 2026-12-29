@@ -232,6 +232,39 @@ test('全部 12 关胖胖推纸箱：箱数与阳光垫数一致，且经 BFS �
   }
 });
 
+test('关卡难度梯度与死角检测：箱数单调递增、同箱数推箱步数循序渐进，推入死角立即标记', () => {
+  let prevBoxes = 0;
+  let prevPushesInTier = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    const s = new Sokoban('tour', { level: i });
+    assert.ok(s.boxes.length >= prevBoxes, `第 ${i + 1} 关箱数不应少于前一关`);
+    // 统计最优解中的推箱次数
+    const sol = solveSokoban(s);
+    const probe = new Sokoban('tour', { level: i });
+    for (const [dx, dy] of sol) probe.move(dx, dy);
+    if (s.boxes.length === prevBoxes && s.boxes.length >= 3) {
+      assert.ok(probe.pushes >= prevPushesInTier, `第 ${i + 1} 关最少推箱数 (${probe.pushes}) 应不低于同档前一关 (${prevPushesInTier})`);
+    }
+    prevBoxes = s.boxes.length;
+    prevPushesInTier = probe.pushes;
+  }
+
+  // 死角检测：把第 1 关左侧箱子 (2,3) 向左推到墙边 (1,3)，再向下推入左下死角 (1,4)
+  const d = new Sokoban('tour', { level: 0 });
+  assert.equal(d.hasDeadlock(), false);
+  d.move(-1, 0); // 推 (2,3) -> (1,3)，玩家到 (2,3)
+  assert.equal(d.hasDeadlock(), false);
+  d.move(0, -1); // (2,2)
+  d.move(-1, 0); // (1,2)
+  d.takeEvents();
+  d.move(0, 1); // 把 (1,3) 向下推入左下两面实墙死角 (1,4)
+  const pushEv = d.takeEvents().find((e) => e.t === 'push');
+  assert.ok(pushEv && pushEv.deadlock === true, '推入两面墙死角应触发 deadlock 提醒');
+  assert.equal(d.hasDeadlock(), true);
+  d.undo();
+  assert.equal(d.hasDeadlock(), false, '退一步后死角告警应立即解除');
+});
+
 test('每日一箱：同一日期确定性生成，不同日期旋转镜像变化且同样可解', () => {
   const d1 = Sokoban.daily('2026-12-29');
   const d2 = Sokoban.daily('2026-12-29');

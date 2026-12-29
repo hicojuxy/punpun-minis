@@ -10,15 +10,18 @@ export const GRAVITY = 1380;
 export const JUMP_VY = -660;
 // 弹簧软垫：跳起高度约为普通踏板的 1.85 倍（v = -sqrt(1.85) * 660 ≈ -898）
 export const CUSHION_VY = -898;
-// 猫薄荷喷气包：2.2 秒无敌高速冲刺，直飞约 +450 米
-export const ROCKET_TIME = 2.2;
-export const ROCKET_VY = -2460;
+// 猫薄荷喷气包：1.6 秒无敌冲刺，直飞约 +275 米（爽快推进且不会直接逃课刷穿千米冲顶）
+export const ROCKET_TIME = 1.6;
+export const ROCKET_VY = -2060;
 
 export const MAX_JUMP_APEX = (JUMP_VY * JUMP_VY) / (2 * GRAVITY);
-const MOVE_SPEED = 295;
+const MOVE_SPEED = 312;
+const ACCEL_GROUND = 2650;
+const ACCEL_TURN = 3850;
+const DECEL_STOP = 3250;
 const START_Y = 540;
 const ANCHOR_Y = 245;
-const FOOT_R = 16;
+export const FOOT_R = 19;
 
 export const MODES = {
   classic: { name: '直上云霄', desc: '踩着猫爬架一路往上蹦，看胖胖能爬到几百米高。' },
@@ -54,7 +57,7 @@ export class Jump {
     this.over = false;
     this.won = false;
     this.nextId = 1;
-    this.rocketGap = 8;
+    this.rocketGap = 22;
     this.goalPlaced = false;
     this.events = [];
     this.platforms = [
@@ -104,17 +107,22 @@ export class Jump {
     this.score = this.meters * 10 + this.fish * 50;
   }
 
-  // 保证相邻两块真实踏板的垂直间距永远不超过最大跳跃高度 * 0.82（实际严格 <= 0.80）
+  // 保证相邻两块真实踏板垂直间距 <= 最大跳跃高度 * 0.78，且脆皮/高速踏板绝不出现一脚踩空无法跨屏够到的死局陷阱
   fillPlatforms() {
     const limitY = this.camY - VIEW_H * 1.3;
-    const safeCap = MAX_JUMP_APEX * 0.8;
+    const safeCap = MAX_JUMP_APEX * 0.78;
+    const fragileCap = MAX_JUMP_APEX * 0.72;
     const goalY = this.startY - RACE_GOAL * PX_PER_METER;
     while (this.topY > limitY) {
+      const prev = this.platforms[this.platforms.length - 1];
+      const prevFragile = prev && prev.type === 'fragile';
       const alt = Math.max(0, (this.startY - this.topY) / PX_PER_METER);
-      const d = clamp(alt / 1200, 0, 1);
-      const minGap = 48 + d * 30;
-      const maxGap = Math.min(safeCap, 76 + d * 44);
-      const gap = Math.min(safeCap, minGap + this.rng() * Math.max(4, maxGap - minGap));
+      const d = clamp(alt / 1800, 0, 1);
+      const high = clamp((alt - 1080) / 950, 0, 1);
+      const cap = prevFragile || this.mode === 'crispy' ? fragileCap : safeCap;
+      const minGap = 47 + d * 24 + high * 14;
+      const maxGap = Math.min(cap, 74 + d * 38 + high * 10);
+      const gap = Math.min(cap, minGap + this.rng() * Math.max(4, maxGap - minGap));
       const nextY = this.topY - gap;
 
       if (this.mode === 'race' && !this.goalPlaced && nextY <= goalY) {
@@ -138,29 +146,50 @@ export class Jump {
       let type = 'wood';
       const r = this.rng();
       if (this.mode === 'crispy') {
-        if (alt > 18) type = r < 0.74 ? 'fragile' : r < 0.95 ? 'move' : 'wood';
+        if (alt > 18) {
+          // 防止连续三台高速扫地机造成反相陷阱
+          const prevMove = prev && prev.type === 'move';
+          type = r < 0.76 ? 'fragile' : (!prevMove && r < 0.95) ? 'move' : (prevMove ? 'fragile' : 'wood');
+        }
       } else if (alt > 16) {
-        const moveP = 0.08 + d * 0.24;
-        const fragP = 0.06 + d * 0.22;
+        const moveP = 0.08 + d * 0.23 + high * 0.12;
+        const fragP = 0.06 + d * 0.21 + high * 0.12;
         if (r < moveP) type = 'move';
         else if (r < moveP + fragP) type = 'fragile';
       }
 
-      const w = Math.round((type === 'fragile' ? 76 : 74) - d * 8);
+      const w = Math.round((type === 'fragile' ? 76 : 74) - d * 8 - high * 8);
       const margin = 14 + w / 2;
-      const x = margin + this.rng() * (VIEW_W - margin * 2);
-      const speed = (64 + d * 56) * (this.rng() < 0.5 ? -1 : 1);
+      let x = margin + this.rng() * (VIEW_W - margin * 2);
+
+      // 若脚下是只能踩一脚的脆皮盒，计算单次起跳可用空中时间并约束水平环形距离，杜绝跨不去的死局
+      if (prevFragile) {
+        const tUp = -JUMP_VY / GRAVITY;
+        const tDown = Math.sqrt((2 * Math.max(4, MAX_JUMP_APEX - gap)) / GRAVITY);
+        const maxReach = clamp((tUp + tDown - 0.18) * MOVE_SPEED, 96, VIEW_W * 0.46);
+        const curDx = this.toroidalDx(x, prev.x);
+        if (curDx > maxReach) {
+          const dirSign = this.rng() < 0.5 ? -1 : 1;
+          const span = (0.45 + this.rng() * 0.55) * maxReach;
+          const rawX = (((prev.x + dirSign * span) % VIEW_W) + VIEW_W) % VIEW_W;
+          x = clamp(rawX, margin, VIEW_W - margin);
+        }
+      }
+
+      const baseSpd = prevFragile ? 58 + d * 34 : 64 + d * 60 + high * 18;
+      const speed = baseSpd * (this.rng() < 0.5 ? -1 : 1);
       const vx = type === 'move' ? speed : 0;
 
       let item = null;
       this.rocketGap--;
       const ir = this.rng();
-      const rocketP = this.mode === 'race' ? 0.045 : 0.028;
-      const cushionP = this.mode === 'race' ? 0.13 : 0.1;
+      const allowRaceRocket = this.mode !== 'race' || (this.rockets < 1 && alt > 120 && alt < 680);
+      const rocketP = this.mode === 'race' ? 0.016 : 0.018;
+      const cushionP = this.mode === 'race' ? 0.11 : 0.095;
       const fishP = 0.16;
-      if (this.rocketGap <= 0 && type !== 'fragile' && alt > 30 && ir < rocketP) {
+      if (allowRaceRocket && this.rocketGap <= 0 && type !== 'fragile' && alt > 60 && ir < rocketP) {
         item = 'rocket';
-        this.rocketGap = 15;
+        this.rocketGap = this.mode === 'race' ? 60 : 42;
       } else if ((type !== 'fragile' || this.mode === 'crispy') && ir < rocketP + cushionP) {
         item = 'cushion';
       } else if (ir < rocketP + cushionP + fishP) {
@@ -228,17 +257,18 @@ export class Jump {
 
     if (this.targetX !== null) {
       const diff = this.targetX - this.x;
-      this.vx = clamp(diff * 12, -MOVE_SPEED * 1.35, MOVE_SPEED * 1.35);
+      this.vx = clamp(diff * 16, -MOVE_SPEED * 1.4, MOVE_SPEED * 1.4);
       if (Math.abs(this.vx) > 16) this.facing = Math.sign(this.vx);
     } else if (this.dir !== 0) {
       const goalVx = this.dir * MOVE_SPEED;
-      if (this.vx < goalVx) this.vx = Math.min(goalVx, this.vx + 1900 * dt);
-      else if (this.vx > goalVx) this.vx = Math.max(goalVx, this.vx - 1900 * dt);
+      const accel = this.vx * this.dir < 0 ? ACCEL_TURN : ACCEL_GROUND;
+      if (this.vx < goalVx) this.vx = Math.min(goalVx, this.vx + accel * dt);
+      else if (this.vx > goalVx) this.vx = Math.max(goalVx, this.vx - accel * dt);
       this.facing = this.dir;
     } else if (this.vx > 0) {
-      this.vx = Math.max(0, this.vx - 1500 * dt);
+      this.vx = Math.max(0, this.vx - DECEL_STOP * dt);
     } else if (this.vx < 0) {
-      this.vx = Math.min(0, this.vx + 1500 * dt);
+      this.vx = Math.min(0, this.vx + DECEL_STOP * dt);
     }
 
     this.x += this.vx * dt;
@@ -282,12 +312,12 @@ export class Jump {
       }
     }
 
-    // 下落时自动踩踏板起跳
+    // 下落时自动踩踏板起跳（宽容肉垫判定 FOOT_R=19，擦到踏板边缘也能稳稳踩住）
     if (this.vy > 0 && this.rocketT <= 0) {
       let hit = null;
       for (const p of this.platforms) {
         if (p.broken) continue;
-        if (prevY <= p.y + 6 && this.y >= p.y && this.toroidalDx(this.x, p.x) <= p.w / 2 + FOOT_R) {
+        if (prevY <= p.y + 8 && this.y >= p.y && this.toroidalDx(this.x, p.x) <= p.w / 2 + FOOT_R) {
           if (!hit || p.y < hit.y) hit = p;
         }
       }

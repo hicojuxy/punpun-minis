@@ -17,7 +17,7 @@ export const ARCH_CY = 196;
 export const ARCH_R = 178;
 
 export const BALL_R = 9.5;
-export const FLIP_LEN = 56;
+export const FLIP_LEN = 57.5;
 export const FLIP_R = 7;
 export const SAVER_X = CX;
 export const SAVER_Y = 554;
@@ -27,9 +27,9 @@ export const MULTIPLIERS = [1, 2, 3, 5];
 
 const GRAVITY = 520;
 const MAX_SPEED = 1060;
-const FLIP_UP_SPEED = 18.5;
-const FLIP_DOWN_SPEED = 10.5;
-const LEFT_REST = 0.45; // ~25.8°
+const FLIP_UP_SPEED = 19.5;
+const FLIP_DOWN_SPEED = 11.0;
+const LEFT_REST = 0.44; // ~25.2°
 const LEFT_UP = -0.54; // ~-30.9°
 const RIGHT_REST = Math.PI - LEFT_REST;
 const RIGHT_UP = Math.PI - LEFT_UP;
@@ -40,27 +40,27 @@ export const MODES = {
   oneball: { name: '一球入魂', desc: '只有一颗弹珠，开局送 15 秒鱼干救球栓。', balls: 1 },
 };
 
-// P-U-N 顶部鱼灯通道
+// P-U-N 顶部鱼灯通道（贴近圆拱顶部落球轨迹，发球控力与左右外环冲顶皆可顺畅点亮）
 export const PUN_LANES = [
-  { id: 0, letter: 'P', x: 135, y: 92, r: 17 },
-  { id: 1, letter: 'U', x: 183, y: 92, r: 17 },
-  { id: 2, letter: 'N', x: 231, y: 92, r: 17 },
+  { id: 0, letter: 'P', x: 135, y: 76, r: 21 },
+  { id: 1, letter: 'U', x: 183, y: 74, r: 21 },
+  { id: 2, letter: 'N', x: 231, y: 76, r: 21 },
 ];
 
 // 通道隔板胶囊线段
 export const LANE_DIVIDERS = [
-  { x1: 111, y1: 74, x2: 111, y2: 108, r: 4 },
-  { x1: 159, y1: 74, x2: 159, y2: 108, r: 4 },
-  { x1: 207, y1: 74, x2: 207, y2: 108, r: 4 },
-  { x1: 255, y1: 74, x2: 255, y2: 108, r: 4 },
+  { x1: 111, y1: 58, x2: 111, y2: 94, r: 4 },
+  { x1: 159, y1: 54, x2: 159, y2: 94, r: 4 },
+  { x1: 207, y1: 54, x2: 207, y2: 94, r: 4 },
+  { x1: 255, y1: 58, x2: 255, y2: 94, r: 4 },
 ];
 
 // 中心大肚皮胖胖 + 三只猫友圆弹柱
 export const BUMPERS_DEF = [
-  { id: 'pang', coat: 'punpun', x: 183, y: 242, r: 30, pts: 100, kick: 345, big: true },
-  { id: 'blue', coat: 'blue', x: 104, y: 192, r: 19, pts: 50, kick: 300, big: false },
-  { id: 'peach', coat: 'peach', x: 262, y: 192, r: 19, pts: 50, kick: 300, big: false },
-  { id: 'mint', coat: 'mint', x: 183, y: 148, r: 19, pts: 50, kick: 300, big: false },
+  { id: 'pang', coat: 'punpun', x: 183, y: 244, r: 30, pts: 45, kick: 340, big: true },
+  { id: 'blue', coat: 'blue', x: 105, y: 194, r: 19, pts: 25, kick: 295, big: false },
+  { id: 'peach', coat: 'peach', x: 261, y: 194, r: 19, pts: 25, kick: 295, big: false },
+  { id: 'mint', coat: 'mint', x: 183, y: 148, r: 19, pts: 25, kick: 295, big: false },
 ];
 
 // 左右零食倍率靶（贴在左右边墙上）
@@ -76,19 +76,19 @@ export const SPINNER = { x: 63, y: 244, r: 18 };
 export const SLINGS = [
   {
     id: 'left',
-    pts: 25,
-    verts: [[58, 372], [58, 434], [108, 470]],
-    kicker: { x1: 58, y1: 372, x2: 108, y2: 470, nx: 0.8908, ny: -0.4544 },
+    pts: 12,
+    verts: [[56, 382], [56, 438], [102, 472]],
+    kicker: { x1: 56, y1: 382, x2: 102, y2: 472, nx: 0.8904, ny: -0.4551 },
   },
   {
     id: 'right',
-    pts: 25,
-    verts: [[308, 372], [308, 434], [258, 470]],
-    kicker: { x1: 258, y1: 470, x2: 308, y2: 372, nx: -0.8908, ny: -0.4544 },
+    pts: 12,
+    verts: [[310, 382], [310, 438], [264, 472]],
+    kicker: { x1: 264, y1: 472, x2: 310, y2: 382, nx: -0.8904, ny: -0.4551 },
   },
 ];
 
-// 静态碰撞墙线段（全部无缝衔接到猫爪挡板转轴）
+// 静态碰撞墙线段（全部无缝衔接到猫爪挡板转轴 104 / 262）
 const WALL_SEGMENTS = [
   // 左右主边墙直线段（y >= ARCH_CY 到导流斜轨起点）
   { x1: WALL_L, y1: ARCH_CY, x2: WALL_L, y2: 456, r: 2, bounce: 0.52 },
@@ -96,15 +96,14 @@ const WALL_SEGMENTS = [
   // 发球道内侧隔墙（y = 184..572）及顶端宽敞平滑导角
   { x1: LANE_WALL, y1: 184, x2: LANE_WALL, y2: 572, r: 3.5, bounce: 0.5 },
   { x1: 330, y1: 156, x2: LANE_WALL, y2: 184, r: 3.5, bounce: 0.5 },
-  // 主台面右侧边墙直达右导流轨起点
   // 左右底部导流斜轨（Inlanes），把两侧落球稳稳送到左右猫爪根部
-  { x1: WALL_L, y1: 456, x2: 104, y2: 514.5, r: 5, bounce: 0.35 },
-  { x1: LANE_WALL, y1: 456, x2: 262, y2: 514.5, r: 5, bounce: 0.35 },
+  { x1: WALL_L, y1: 456, x2: 104, y2: 515.5, r: 5, bounce: 0.32 },
+  { x1: LANE_WALL, y1: 456, x2: 262, y2: 515.5, r: 5, bounce: 0.32 },
   // 左右三角弹射器被动背边与底边
-  { x1: 58, y1: 372, x2: 58, y2: 434, r: 4, bounce: 0.5 },
-  { x1: 58, y1: 434, x2: 108, y2: 470, r: 4, bounce: 0.45 },
-  { x1: 308, y1: 372, x2: 308, y2: 434, r: 4, bounce: 0.5 },
-  { x1: 308, y1: 434, x2: 258, y2: 470, r: 4, bounce: 0.45 },
+  { x1: 56, y1: 382, x2: 56, y2: 438, r: 4, bounce: 0.48 },
+  { x1: 56, y1: 438, x2: 102, y2: 472, r: 4, bounce: 0.42 },
+  { x1: 310, y1: 382, x2: 310, y2: 438, r: 4, bounce: 0.48 },
+  { x1: 310, y1: 438, x2: 264, y2: 472, r: 4, bounce: 0.42 },
 ];
 
 // 单向门线段：球出开发球道后，封闭 (330,156) 到外圆拱顶壁 (354,108) 的通道口，绝不倒灌进发球道
@@ -127,6 +126,7 @@ export class Pinball {
     this.timeLeft = MODES[this.mode].limit || 0;
     this.ballsLeft = MODES[this.mode].balls || 1;
     this.multIdx = 0;
+    this.snackLit = [false, false];
     this.pun = [false, false, false];
     this.multiFlash = 0;
     this.multisTriggered = 0;
@@ -143,12 +143,12 @@ export class Pinball {
     this.plungerSnap = 0;
 
     this.flippers = {
-      left: { id: 'left', x: 106, y: 516, angle: LEFT_REST, rest: LEFT_REST, up: LEFT_UP, held: false, omega: 0 },
-      right: { id: 'right', x: 260, y: 516, angle: RIGHT_REST, rest: RIGHT_REST, up: RIGHT_UP, held: false, omega: 0 },
+      left: { id: 'left', x: 105, y: 516, angle: LEFT_REST, rest: LEFT_REST, up: LEFT_UP, held: false, omega: 0 },
+      right: { id: 'right', x: 261, y: 516, angle: RIGHT_REST, rest: RIGHT_REST, up: RIGHT_UP, held: false, omega: 0 },
     };
 
     this.bumpers = BUMPERS_DEF.map((b) => ({ ...b, hitT: 0 }));
-    this.slings = SLINGS.map((s) => ({ ...s, hitT: 0 }));
+    this.slings = SLINGS.map((s) => ({ ...s, hitT: 0, cd: 0 }));
     this.snacks = SNACK_TARGETS.map((t) => ({ ...t, hitT: 0, cd: 0 }));
     this.spinner = { ...SPINNER, angle: 0, vel: 0, turnAcc: 0, cd: 0 };
 
@@ -195,6 +195,10 @@ export class Pinball {
       golden,
       laneCd: [0, 0, 0],
       stuckT: 0,
+      slingChain: 0,
+      anchorX: LANE_X,
+      anchorY: 520,
+      boxT: 0,
     };
     this.balls.push(b);
     return b;
@@ -236,9 +240,10 @@ export class Pinball {
     let fired = false;
     for (const b of this.balls) {
       if (b.inLane && b.y > 430) {
-        const jitter = (this.rng() - 0.5) * 18;
-        b.vy = -(770 + p * 260) + jitter;
-        b.vx = (this.rng() - 0.5) * 6;
+        const jitter = (this.rng() - 0.5) * 16;
+        // 调校弹簧冲量：60%~100% 蓄力 100% 顺畅出轨，且按力度自然落入 N / U / P 顶部鱼灯道或左外环风车
+        b.vy = -(760 + p * 185) + jitter;
+        b.vx = (this.rng() - 0.5) * 5;
         fired = true;
       }
     }
@@ -262,10 +267,10 @@ export class Pinball {
     if (this.multIdx < MULTIPLIERS.length - 1) {
       this.multIdx++;
       this.maxMult = Math.max(this.maxMult, this.multiplier);
-      const pts = this.addScore(60);
+      const pts = this.addScore(35);
       this.emit('multiplier', { mult: this.multiplier, pts, x, y });
     } else {
-      const pts = this.addScore(120);
+      const pts = this.addScore(75);
       this.emit('jackpot', { mult: this.multiplier, pts, x, y });
     }
   }
@@ -274,8 +279,10 @@ export class Pinball {
     this.pun = [false, false, false];
     this.multiFlash = 1.8;
     this.multisTriggered++;
-    this.saverTime = Math.max(this.saverTime, 12);
-    const pts = this.addScore(250);
+    // 随双球狂欢触发次数递减救球栓时长，杜绝无限续杯死循环
+    const grantSaver = this.multisTriggered === 1 ? 7.5 : this.multisTriggered === 2 ? 4 : 2;
+    this.saverTime = Math.max(this.saverTime, grantSaver);
+    const pts = this.addScore(150);
     // 场上不足 3 颗球时从顶部拱道滚出一颗金毛线球！
     let spawned = null;
     if (this.balls.length < 3) {
@@ -289,6 +296,10 @@ export class Pinball {
         golden: true,
         laneCd: [0.35, 0.35, 0.35],
         stuckT: 0,
+        slingChain: 0,
+        anchorX: 245,
+        anchorY: 46,
+        boxT: 0,
       };
       this.balls.push(spawned);
     }
@@ -314,7 +325,10 @@ export class Pinball {
     if (this.multiFlash > 0) this.multiFlash = Math.max(0, this.multiFlash - clampedDt);
     if (this.plungerSnap > 0) this.plungerSnap = Math.max(0, this.plungerSnap - clampedDt);
     for (const b of this.bumpers) if (b.hitT > 0) b.hitT = Math.max(0, b.hitT - clampedDt);
-    for (const s of this.slings) if (s.hitT > 0) s.hitT = Math.max(0, s.hitT - clampedDt);
+    for (const s of this.slings) {
+      if (s.hitT > 0) s.hitT = Math.max(0, s.hitT - clampedDt);
+      if (s.cd > 0) s.cd = Math.max(0, s.cd - clampedDt);
+    }
     for (const t of this.snacks) {
       if (t.hitT > 0) t.hitT = Math.max(0, t.hitT - clampedDt);
       if (t.cd > 0) t.cd = Math.max(0, t.cd - clampedDt);
@@ -329,7 +343,7 @@ export class Pinball {
       this.spinner.vel *= Math.pow(0.24, clampedDt);
       while (this.spinner.turnAcc >= Math.PI) {
         this.spinner.turnAcc -= Math.PI;
-        const pts = this.addScore(15);
+        const pts = this.addScore(8);
         this.emit('spin', { pts, x: this.spinner.x, y: this.spinner.y });
       }
     } else {
@@ -406,7 +420,7 @@ export class Pinball {
         b.inLane = false;
         this.started = true;
         if (this.mode === 'classic' && this.balls.filter((q) => !q.inLane).length === 1) {
-          this.graceTime = Math.max(this.graceTime, 8);
+          this.graceTime = Math.max(this.graceTime, 4.5);
         }
         this.emit('enterPlay', { id: b.id });
       }
@@ -447,26 +461,40 @@ export class Pinball {
         this.collideSegment(b, ONE_WAY_GATE.x1, ONE_WAY_GATE.y1, ONE_WAY_GATE.x2, ONE_WAY_GATE.y2, ONE_WAY_GATE.r, 0.52);
       }
 
-      // 4. 左右零食倍率靶
-      for (const t of this.snacks) {
+      // 4. 左右零食倍率靶（打亮左右一对饼干靶升一级倍率，单侧重复命中给零食奖励分）
+      for (let ti = 0; ti < this.snacks.length; ti++) {
+        const t = this.snacks[ti];
         if (this.collideSegment(b, t.x1, t.y1, t.x2, t.y2, t.r, 0.78, 190)) {
+          b.slingChain = 0;
           if (t.cd <= 0) {
-            t.cd = 0.35;
+            t.cd = 0.55;
             t.hitT = 0.32;
-            const pts = this.addScore(45);
+            const wasLit = this.snackLit[ti];
+            this.snackLit[ti] = true;
+            const pts = this.addScore(wasLit ? 15 : 30);
             this.emit('snack', { id: t.id, pts, x: (t.x1 + t.x2) / 2, y: (t.y1 + t.y2) / 2 });
-            this.advanceMultiplier(b.x, b.y);
+            if (this.snackLit[0] && this.snackLit[1]) {
+              this.snackLit = [false, false];
+              this.advanceMultiplier(b.x, b.y);
+            }
           }
         }
       }
 
-      // 5. 左右斜向三角弹射器主动面（Slingshot Kickers）
+      // 5. 左右斜向三角弹射器主动面（保留切向滑行分量并限制连续对抽，彻底杜绝左右死循环刷分）
       for (const s of this.slings) {
         const k = s.kicker;
-        const hit = this.collideSegment(b, k.x1, k.y1, k.x2, k.y2, 4.5, 0.7);
-        if (hit && hit.nx * k.nx + hit.ny * k.ny > 0.45) {
-          b.vx = k.nx * 320 + b.vx * 0.25;
-          b.vy = k.ny * 320 + b.vy * 0.25;
+        const hit = this.collideSegment(b, k.x1, k.y1, k.x2, k.y2, 4.5, 0.45);
+        if (hit && hit.nx * k.nx + hit.ny * k.ny > 0.45 && s.cd <= 0 && (b.slingChain || 0) < 3) {
+          s.cd = 0.16;
+          const tx = -k.ny;
+          const ty = k.nx;
+          const vt = b.vx * tx + b.vy * ty;
+          const kick = (b.slingChain || 0) >= 2 ? 165 : 242;
+          const jitter = (this.rng() - 0.5) * 38;
+          b.vx = k.nx * kick + tx * vt * 0.78;
+          b.vy = k.ny * (kick * 0.68) + ty * vt * 0.78 + jitter;
+          b.slingChain = (b.slingChain || 0) + 1;
           if (s.hitT <= 0.08) {
             s.hitT = 0.22;
             const pts = this.addScore(s.pts);
@@ -475,13 +503,14 @@ export class Pinball {
         }
       }
 
-      // 6. 大肚皮胖胖与三只猫友圆弹柱
+      // 6. 大肚皮胖胖与三只猫友圆弹柱（正中竖直碰撞带轻柔侧偏，让球往两侧猫爪喂球而非直灌中缝）
       for (const bmp of this.bumpers) {
         const dx = b.x - bmp.x;
         const dy = b.y - bmp.y;
         const dist = Math.hypot(dx, dy);
         const minDist = BALL_R + bmp.r;
         if (dist < minDist) {
+          b.slingChain = 0;
           const nx = dist > 1e-5 ? dx / dist : 0;
           const ny = dist > 1e-5 ? dy / dist : -1;
           b.x = bmp.x + nx * (minDist + 0.4);
@@ -490,7 +519,8 @@ export class Pinball {
           const vtX = b.vx - vn * nx;
           const vtY = b.vy - vn * ny;
           const outSpeed = Math.max(bmp.kick, -vn * 0.75);
-          b.vx = vtX * 0.65 + nx * outSpeed;
+          const sideBias = Math.abs(nx) < 0.14 ? (this.rng() < 0.5 ? -1 : 1) * (58 + this.rng() * 42) : 0;
+          b.vx = vtX * 0.65 + nx * outSpeed + sideBias;
           b.vy = vtY * 0.65 + ny * outSpeed;
           if (bmp.hitT <= 0.14) {
             bmp.hitT = 0.26;
@@ -524,15 +554,23 @@ export class Pinball {
 
       // 9. P-U-N 顶部鱼灯感应器
       if (!b.inLane) {
+        // 9. P-U-N 顶部鱼灯感应器（双球狂欢进行中过道加奖励分，回落到单球后才可再次攒灯召唤，防止无限套娃）
+        const multiRunning = this.balls.filter((q) => !q.inLane).length >= 2;
         for (const lane of PUN_LANES) {
           if (b.laneCd[lane.id] <= 0 && Math.hypot(b.x - lane.x, b.y - lane.y) < lane.r) {
+            b.slingChain = 0;
             b.laneCd[lane.id] = 0.65;
-            const wasLit = this.pun[lane.id];
-            this.pun[lane.id] = true;
-            const pts = this.addScore(wasLit ? 20 : 40);
-            this.emit('lane', { id: lane.id, letter: lane.letter, fresh: !wasLit, pts, x: lane.x, y: lane.y });
-            if (this.pun[0] && this.pun[1] && this.pun[2]) {
-              this.triggerMultiball();
+            if (multiRunning) {
+              const pts = this.addScore(20);
+              this.emit('lane', { id: lane.id, letter: lane.letter, fresh: false, pts, x: lane.x, y: lane.y });
+            } else {
+              const wasLit = this.pun[lane.id];
+              this.pun[lane.id] = true;
+              const pts = this.addScore(wasLit ? 15 : 30);
+              this.emit('lane', { id: lane.id, letter: lane.letter, fresh: !wasLit, pts, x: lane.x, y: lane.y });
+              if (this.pun[0] && this.pun[1] && this.pun[2]) {
+                this.triggerMultiball();
+              }
             }
           }
         }
@@ -541,24 +579,34 @@ export class Pinball {
         if (this.spinner.cd <= 0 && Math.hypot(b.x - this.spinner.x, b.y - this.spinner.y) < this.spinner.r) {
           const spNow = Math.hypot(b.vx, b.vy);
           if (spNow > 70) {
+            b.slingChain = 0;
             this.spinner.cd = 0.25;
             this.spinner.vel += Math.sign(-b.vy || 1) * clamp(spNow * 0.055, 10, 38);
-            const pts = this.addScore(25);
+            const pts = this.addScore(15);
             this.emit('spinnerHit', { pts, x: this.spinner.x, y: this.spinner.y });
           }
         }
 
-        // 11. 防卡死保护：在主台面静止超过 1.4 秒时胖胖伸爪扒拉一下
-        if (Math.hypot(b.vx, b.vy) < 12) {
+        // 11. 零死角防卡死保护：速度 < 15px/s 持续 > 1.15s 或在微小区域原地滞留时自动轻推台面
+        if (Math.hypot(b.vx, b.vy) < 15) {
           b.stuckT += dt;
-          if (b.stuckT > 1.4) {
-            b.stuckT = 0;
-            b.vy = -210;
-            b.vx = (this.rng() - 0.5) * 150;
-            this.emit('nudge', { x: b.x, y: b.y });
-          }
         } else {
           b.stuckT = 0;
+        }
+        if (Math.hypot(b.x - (b.anchorX ?? b.x), b.y - (b.anchorY ?? b.y)) < 18) {
+          b.boxT = (b.boxT || 0) + dt;
+        } else {
+          b.anchorX = b.x;
+          b.anchorY = b.y;
+          b.boxT = 0;
+        }
+        const cradling = this.flippers.left.held || this.flippers.right.held;
+        if (b.stuckT > 1.15 || b.boxT > (cradling ? 4.5 : 2.1)) {
+          b.stuckT = 0;
+          b.boxT = 0;
+          b.vy = -215;
+          b.vx = (b.x < CX ? 1 : -1) * (80 + this.rng() * 65);
+          this.emit('nudge', { x: b.x, y: b.y });
         }
       }
     }
@@ -660,6 +708,7 @@ export class Pinball {
 
     b.x = q.x + nx * (minDist + 0.25);
     b.y = q.y + ny * (minDist + 0.25);
+    b.slingChain = 0;
 
     // 接触点处的猫爪线速度 v = ω × r = (-ω·ry, +ω·rx)
     const rx = q.x - f.x;
@@ -738,6 +787,7 @@ export class Pinball {
 
     // 下一颗球上膛，倍率归回 ×1，P-U-N 保留已点亮进度让玩家更有盼头
     this.multIdx = 0;
+    this.snackLit = [false, false];
     this.spawnPlungerBall(false);
   }
 
@@ -806,6 +856,10 @@ export class Pinball {
           golden: Boolean(b.golden),
           laneCd: [0, 0, 0],
           stuckT: 0,
+          slingChain: 0,
+          anchorX: b.x,
+          anchorY: b.y,
+          boxT: 0,
         };
       });
       g.nextBallId = g.balls.length + 1;

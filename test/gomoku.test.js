@@ -104,6 +104,31 @@ test('战术 AI：优先自己一步成五，严防对手冲四、连活三与�
   const mJump3 = jumpThree.aiMove();
   assert.equal(mJump3.y, 7);
   assert.ok([3, 6, 8].includes(mJump3.x), `大胖胖应封堵跳活三要害，实际 (${mJump3.x},${mJump3.y})`);
+
+  // 5. 大胖胖主动找出双活三交点必杀，且边角满盘负位置分下蓝猫/大胖胖均不越界报错
+  const forkBoard = setupBoard('punpun', [
+    [5, 6, SESAME], [7, 6, SESAME],
+    [6, 5, SESAME], [6, 7, SESAME],
+    [2, 2, PUNPUN], [2, 3, PUNPUN], [9, 9, PUNPUN],
+  ]);
+  forkBoard.turn = SESAME;
+  const tFork = performance.now();
+  const mFork = forkBoard.aiMove();
+  assert.ok(performance.now() - tFork < 25, '双三算杀应严格 < 25ms');
+  assert.deepEqual(mFork, { x: 6, y: 6 }, '大胖胖应一击占住十字双活三交点');
+
+  // 边角残局（仅剩边角负中心权重空位）蓝猫绝不返回 undefined
+  const crowded = new Gomoku('blue', rngFrom('edge-safe'));
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      if ((x === 0 && y === 0) || (x === 12 && y === 12)) continue;
+      crowded.board[y * SIZE + x] = ((Math.floor(x / 2) + y) % 2 === 0) ? PUNPUN : SESAME;
+      crowded.moves.push([x, y, crowded.board[y * SIZE + x]]);
+    }
+  }
+  crowded.turn = SESAME;
+  const edgeMove = crowded.chooseMove('blue', SESAME);
+  assert.ok(edgeMove && (edgeMove.x === 0 || edgeMove.x === 12));
 });
 
 test('悔棋与支招：人机模式悔棋一次撤回一轮回到玩家，双人模式撤回一子；支招指向制胜点', () => {

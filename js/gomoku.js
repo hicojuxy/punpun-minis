@@ -31,6 +31,7 @@ export class GomokuGame {
     this.aim = { x: 6, y: 6, active: false };
     this.hover = null;
     this.aiWait = 0;
+    this.aiPulse = 0;
     this.threatened = false;
     this.clock = 0;
     this.ending = 0;
@@ -88,10 +89,11 @@ export class GomokuGame {
     this.pops.clear();
     this.hover = null;
     this.ending = 0;
+    this.aiPulse = 0;
     this.padFlags = '';
     const last = this.core.lastMove();
     this.aim = { x: last ? last[0] : 6, y: last ? last[1] : 6, active: !this.core.moves.length };
-    this.aiWait = this.core.isAI && this.core.turn === SESAME && !this.core.over ? 0.3 : 0;
+    this.aiWait = this.core.isAI && this.core.turn === SESAME && !this.core.over ? 0.28 : 0;
     this.updateThreatMood();
     this.ui.hud(this.hud());
     this.ui.pads(this.pads);
@@ -185,8 +187,9 @@ export class GomokuGame {
 
   doUndo() {
     const c = this.core;
-    if (c.over) return;
+    if (c.over || (c.isAI && this.aiWait > 0)) return;
     this.aiWait = 0;
+    this.aiPulse = 0;
     if (!c.undo()) {
       this.ui.say('还没有可以悔的棋');
       return;
@@ -324,6 +327,7 @@ export class GomokuGame {
 
   frame(dt, running) {
     this.clock += dt;
+    if (this.aiPulse > 0) this.aiPulse = Math.max(0, this.aiPulse - dt);
     this.fx.tick(dt);
     for (const [k, t] of this.pops) {
       if (t + dt >= 0.24) this.pops.delete(k);
@@ -353,6 +357,9 @@ export class GomokuGame {
         play('stone');
         buzz(8);
         this.pops.set(e.y * SIZE + e.x, 0);
+        if (c.isAI && e.who === SESAME) {
+          this.aiPulse = 1.9;
+        }
         this.updateThreatMood();
         if (!c.over) this.keep();
       }
@@ -381,7 +388,7 @@ export class GomokuGame {
 
   refresh() {
     const c = this.core;
-    const canUndo = !c.over && (c.isAI ? c.moves.length >= (c.turn === SESAME ? 1 : 2) : c.moves.length >= 1);
+    const canUndo = !c.over && !(c.isAI && this.aiWait > 0) && (c.isAI ? c.moves.length >= (c.turn === SESAME ? 1 : 2) : c.moves.length >= 1);
     const canAct = this.canHumanAct();
     const aimReady = canAct && c.at(this.aim.x, this.aim.y) === EMPTY;
     const flags = `${canUndo}/${canAct}/${aimReady}`;
@@ -723,10 +730,27 @@ export class GomokuGame {
 
         g.drawImage(this.stoneSprite(who, mood), -18, -18, 36, 36);
 
-        // 最新一手小红领结圆点标记
+        // 最新一手高亮呼吸光环 + 小红领结圆点标记（AI 刚落子时附带醒目扩散波纹）
         if (last && last[0] === x && last[1] === y && !isWin) {
+          const isAiLatest = c.isAI && who === SESAME;
+          const ringPulse = this.ui.calm ? 0 : Math.sin(this.clock * 7.5) * 1.4;
+          if (isAiLatest && this.aiPulse > 0 && !this.ui.calm) {
+            const p = 1 - this.aiPulse / 1.9;
+            const wave = (p * 2.4) % 1;
+            g.beginPath();
+            g.arc(0, 0.5, 14.5 + wave * 11, 0, Math.PI * 2);
+            g.strokeStyle = `rgba(255,107,107,${(1 - wave) * 0.72})`;
+            g.lineWidth = 2.6;
+            g.stroke();
+          }
           g.beginPath();
-          g.arc(10.5, -10.5, 4.2, 0, Math.PI * 2);
+          g.arc(0, 0.5, 15.2 + ringPulse, 0, Math.PI * 2);
+          g.strokeStyle = isAiLatest ? '#FF6B6B' : '#FFD670';
+          g.lineWidth = 2.4;
+          g.stroke();
+
+          g.beginPath();
+          g.arc(10.5, -10.5, 4.4, 0, Math.PI * 2);
           g.fillStyle = '#FF6B6B';
           g.fill();
           g.strokeStyle = '#FFFDF7';
