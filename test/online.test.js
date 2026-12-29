@@ -253,5 +253,6 @@ test('自己电脑上开的服务只发网页要用的文件，页面里的联�
   assert.equal(ok, 200);
   assert.match(html, /<meta name="gomoku-api" content="\/"/);
   assert.equal((await get('/js/main.js'))[0], 200);
+  assert.equal((await get('/punsha.css'))[0], 200);
   for (const p of ['/server/node.js', '/package.json', '/.git/config', '/js/..%2fpackage.json', '/js/%2e%2e/package.json']) assert.equal((await get(p))[0], 404, p);
 });

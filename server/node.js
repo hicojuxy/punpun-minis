@@ -10,7 +10,7 @@ import { accept } from './ws.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 // 只发网页用得到的几样，别的文件一律当没有
-const PAGES = /^\/(index\.html|styles\.css|js\/[\w-]+\.js|assets\/[\w-]+\.(svg|jpg)|lite\/index\.html)$/;
+const PAGES = /^\/(index\.html|styles\.css|punsha\.css|js\/[\w-]+\.js|assets\/[\w-]+\.(svg|jpg)|lite\/index\.html)$/;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
 
 export async function serve({ file = ':memory:', port = 0, host = '127.0.0.1', ...options } = {}) {
