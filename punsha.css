@@ -1,7 +1,8 @@
 /* 胖胖杀的牌桌。颜色沿用 styles.css 里的纸和墨，牌面在黑夜里也保持浅色 */
 #game[data-id="punsha"] #hud, #game[data-id="punsha"] #pads { display: none; }
 #game[data-id="punsha"] .bar { max-width: 1120px; }
-#game[data-id="punsha"] #stage { overflow: hidden; }
+/* 选猫、查牌等弹层留在牌桌内，暂停菜单始终可以点按。 */
+#game[data-id="punsha"] #stage { overflow: hidden; isolation: isolate; }
 
 .ps {
   --rug: #b9dccb; --rug-2: #a5cfbc; --rug-ink: #24493a; --seat: var(--card); --pk: #fffdf7; --pk-ink: #1e2a24; --hot: #d9503f; --go: #244536;
