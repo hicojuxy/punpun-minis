@@ -1,4 +1,4 @@
-// 首页和十三款小游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
+// 首页和各款小游戏的外壳：换页、暂停、按钮、弹出的纸、主循环
 import { play, toggleMute, muted } from './audio.js';
 import { store } from './store.js';
 import { applyTheme, isDark, toggleTheme } from './theme.js';
@@ -19,6 +19,9 @@ import { MatchGame } from './match.js';
 import { PinballGame } from './pinball.js';
 import { GomokuGame } from './gomoku.js';
 import { PunshaGame } from './punsha.js';
+import { RushGame } from './rush.js';
+import { SoliGame } from './soli.js';
+import { VigilGame } from './vigil.js';
 
 const $ = (id) => document.getElementById(id);
 const SITE = { label: '返回主页', href: 'https://punpunmaau.com/' };
@@ -37,6 +40,9 @@ const GAMES = {
   pinball: { name: '胖胖弹珠台', make: PinballGame, line: '拍动猫爪挡板撞肚皮，点亮鱼灯双球狂欢。', best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
   gomoku: { name: '胖胖五子棋', make: GomokuGame, line: '乳白胖胖对阵芝麻黑猫，先连五只就赢。', best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
   punsha: { name: '胖胖杀', make: PunshaGame, line: '一屋子猫藏着身份抢窝，出牌、猜人、找队友。', best: () => store.best('punsha') && `赢过 ${store.best('punsha')} 局` },
+  rush: { name: '胖胖争上游', make: RushGame, line: '四只猫抢着出牌，手里先空的就是上游。', best: () => store.best('rush.hard') && `老猫桌连赢 ${store.best('rush.hard')} 局` },
+  soli: { name: '胖胖接龙', make: SoliGame, line: '一个人慢慢理牌，每一副都保证收得完。', best: () => store.best('soli.one') && `翻一张最快 ${clock(store.best('soli.one'))}` },
+  vigil: { name: '胖胖守夜', make: VigilGame, line: '攒一副越接越顺的牌，守过八关到天亮。', best: () => store.best('vigil.night') && `最高 ${store.best('vigil.night')} 分` },
 };
 
 const P = {
@@ -142,6 +148,13 @@ const ui = {
   say(t) {
     $('live').textContent = t;
   },
+  // 游戏自己摆一张纸，比如联机时等人
+  paper(html, acts, cls) {
+    state = 'menu';
+    sheet(html, acts, cls);
+  },
+  enter: (fn) => begin(fn),
+  menu: () => menu(),
   result(r) {
     state = 'end';
     if (r.stickers.length) play('sticker');
@@ -150,8 +163,8 @@ const ui = {
        <h2 id="sheetTitle">${esc(r.title)}</h2>
        ${r.record ? '<p class="record">新纪录</p>' : ''}
        <dl class="rows">${r.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>
-       ${r.stickers.length ? `<p class="won">拿到贴纸：<b>${r.stickers.map((s) => esc(s.name)).join('、')}</b></p>` : ''}`,
-      [
+       ${r.stickers.length ? `<p class="won">拿到贴纸：<b>${r.stickers.map((s) => esc(s.name)).join('、')}</b></p>` : ''}${r.note ? `<p class="lead">${esc(r.note)}</p>` : ''}`,
+      r.acts ? [...r.acts, { label: '换个游戏', href: '#home' }, SITE] : [
         { label: '再来一局', go: true, fn: () => begin(r.again) },
         { label: '换个玩法', fn: menu },
         { label: '换个游戏', href: '#home' },
@@ -191,7 +204,7 @@ function menu() {
   const acts = t.modes.map((m) => ({
     mode: true,
     html: `<span><b>${m.name}</b><small>${m.desc}</small></span>${m.best ? `<em>最好<br>${m.best}</em>` : ''}`,
-    fn: () => begin(() => game.start(m.id)),
+    fn: m.open || (() => begin(() => game.start(m.id))),
   }));
   if (t.resume) acts.unshift({ label: t.resume.label, go: true, fn: () => begin(t.resume.go) });
   acts.push(SITE);
@@ -209,14 +222,17 @@ function begin(fn) {
   $('stage').firstElementChild?.focus({ preventScroll: true });
 }
 
-function pause() {
-  if (state !== 'play' || game.ending > 0) return;
+// auto：不是玩家按的，是切走窗口、转屏这类。联机时对面还等着，不自动停
+function pause(auto) {
+  if (state !== 'play' || game.ending > 0 || (auto && game.live)) return;
   state = 'pause';
   game.pause();
   sheet(`<h2 id="sheetTitle">先歇一会儿</h2>${helpHTML(game.intro.help, false)}`, [
     { label: '接着玩', go: true, fn: resume },
-    { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
-    { label: '换个玩法', fn: menu },
+    ...(game.pauseActs || [
+      { label: '重新开始', fn: () => begin(() => game.start(game.level || game.core?.mode || game.mode)) },
+      { label: '换个玩法', fn: menu },
+    ]),
     { label: '换个游戏', href: '#home' },
     SITE,
   ]);
@@ -264,6 +280,7 @@ function leave() {
   cancelAnimationFrame(raf);
   resetInput();
   if (game && (state === 'play' || state === 'pause')) game.keep();
+  game?.quit?.();
   game = null;
   $('stage').innerHTML = '';
   $('panel').hidden = true;
@@ -309,9 +326,11 @@ function home() {
 }
 
 function route() {
-  const h = location.hash.slice(1) || document.body.dataset.start;
+  // 五子棋的邀请链接在后面带着房间号：#gomoku/123456
+  const [h, extra] = (location.hash.slice(1) || document.body.dataset.start || '').split('/');
   if (Object.prototype.hasOwnProperty.call(GAMES, h)) {
     if (h !== id) open(h);
+    if (extra) game.invite?.(extra);
   } else home();
 }
 
@@ -443,10 +462,10 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) pause(true);
 });
 window.addEventListener('pagehide', () => {
-  pause();
+  pause(true);
   if (game && state === 'play') game.keep();
 });
 

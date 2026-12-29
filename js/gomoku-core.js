@@ -17,6 +17,7 @@ export const MODES = {
   blue: { name: '和蓝猫切磋', desc: '攻守稳健，会堵你的活三也会主动做杀。', ai: 'blue', coat: 'blue' },
   punpun: { name: '挑战大胖胖', desc: '目光如炬的猫中棋圣，算路严密善抓双杀。', ai: 'punpun', coat: 'sesame' },
   duo: { name: '双人同屏', desc: '乳白胖胖对阵芝麻黑猫，两人轮流落子。', ai: null, coat: 'sesame' },
+  net: { name: '和朋友联机', desc: '各用各的手机或电脑，开个房间把号码发给对方。', ai: null, coat: 'sesame' },
 };
 
 const DIRS = [

@@ -25,7 +25,7 @@ test('没有 localStorage 也能记；用时越小越好，分数越大越好', 
 });
 
 test('贴纸只发一次，每日按不同的日子算', () => {
-  assert.equal(new Set(STICKERS.map((s) => s.id)).size, 32);
+  assert.equal(new Set(STICKERS.map((s) => s.id)).size, STICKERS.length);
   assert.deepEqual(earn({ add: { fours: 1 } }).map((s) => s.id), ['four']);
   assert.deepEqual(earn({ add: { fours: 1 } }), []);
   earn({ daily: 'a' });

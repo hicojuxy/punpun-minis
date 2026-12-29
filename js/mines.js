@@ -45,7 +45,8 @@ export class MinesGame {
       help: [
         ['翻开', '点一下掀开被子。第一下一定安全。'],
         ['放鱼干', '觉得底下有胖胖，就长按放一条鱼干，或者点下面的按钮换成放鱼干。电脑上用右键。'],
-        ['缩放', '客厅、整间屋子和每日一窝可以用加减键调大小。棋盘超出屏幕时，拖动查看其他格子。'],
+        ['缩放', '除了小窝，都可以用加减键调大小。棋盘超出屏幕时，拖动查看其他格子。'],
+        ['加难的两张', '阁楼和整栋楼同样不用猜，不过常常要把旁边两个数字对着比，才知道哪格安全。'],
         ['点数字', '旁边的鱼干数对上了，点数字能一次翻开其余的。'],
         ['闻一闻', `胖胖的鼻子帮你找一格安全的，每局 ${HINTS} 次。用过的那局不记最快用时。`],
         ['键盘', '方向键移动，空格翻开，F 放鱼干，H 闻一闻，P 暂停。'],
@@ -74,8 +75,8 @@ export class MinesGame {
     else if (level === 'daily') this.core = Mines.daily(this.day);
     else {
       // 大图在宽屏上横过来放
-      const wide = level === 'big' && this.aw > this.ah;
-      this.core = new Mines(wide ? L.h : L.w, wide ? L.w : L.h, L.cats);
+      const wide = L.w >= 16 && this.aw > this.ah;
+      this.core = new Mines(wide ? L.h : L.w, wide ? L.w : L.h, L.cats, Math.random, L.brain);
     }
     if (!saved) store.del('mines.save');
     this.zoom = 1;
@@ -118,7 +119,7 @@ export class MinesGame {
     const fit = Math.min((this.aw - 12) / c.w, (this.ah - 12) / c.h);
     this.cancelTouch();
     const anchor = preserve && this.cell ? this.ui.boardCenter() : null;
-    const base = Math.max(fit, this.level === 'big' ? 32 : 24);
+    const base = Math.max(fit, LEVELS[this.level].w >= 16 ? 32 : 24);
     // 缩到最小时允许看全大图，平时给手指留足位置。
     this.minZoom = Math.min(1, Math.max(16, fit) / base);
     this.maxZoom = Math.max(1, 58 / base);
@@ -297,7 +298,7 @@ export class MinesGame {
     this.animate(i, list);
     if (c.state === 'lost') {
       const [x, y] = this.mid(c.woke);
-      play('angry');
+      play('woken');
       buzz([50, 40, 80]);
       this.fx.shake = 0.9;
       this.fx.word('喵！！', x, y - this.cell, { size: 34, color: '#FF9C8A', life: 1.5 });
@@ -352,7 +353,7 @@ export class MinesGame {
     store.del('mines.save');
     const fresh = won && !c.hints && store.record(this.bestKey, Math.round(c.time * 100) / 100, true);
     const field = { small: 'winSmall', mid: 'winMid', big: 'winBig' }[this.level];
-    const got = won ? earn(field ? { add: { [field]: 1 } } : { daily: this.day }) : [];
+    const got = won ? earn(field ? { add: { [field]: 1 } } : this.level === 'daily' ? { daily: this.day } : {}) : [];
     const shut = c.size - c.cats - c.open.reduce((a, b) => a + b, 0);
     this.ui.result({
       title: won ? '一只都没醒！' : '胖胖醒了，很不高兴',

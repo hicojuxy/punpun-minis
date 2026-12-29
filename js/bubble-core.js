@@ -21,12 +21,25 @@ const ALL_TYPES = [...COLORS, RAINBOW];
 export const HIT_DIST = R * 1.72;
 const STEP = 3;
 const SPEED = 880;
-const GRID_CAP = MAX_ROWS + 4;
+
+// 两块场地：sill 是原来的小窗台，wall 是整面落地窗。毛球一样大，画面跟着场地走
+const field = (cols, rows, x, speed) => {
+  const w = cols * R * 2;
+  const danger = FIELD_Y + R * 2 + (rows - 1) * ROW_H;
+  const launchY = Math.round(danger + 103);
+  return { cols, rows, cap: rows + 4, x, w, danger, launchX: x + w / 2, launchY, sill: launchY + 36, viewW: w + x * 2, viewH: launchY + 68, speed };
+};
+export const FIELDS = {
+  sill: field(COLS, MAX_ROWS, FIELD_X, SPEED),
+  wall: field(12, 17, 20, 1240),
+};
 
 export const MODES = {
   classic: { name: '窗台清泡泡', desc: '清空窗台上的三关毛球，每 8 发未清顶屋檐会往下压一行。', stages: 3, stepEvery: 8 },
   endless: { name: '源源毛球', desc: '每 6 发从顶上推下一行新毛球，切断挂钩制造大串雪崩！', stepEvery: 6 },
   puzzle: { name: '巧射十局', desc: '5 局精巧悬空残局，借墙壁反弹切断顶上挂钩，一发震落满碗毛球！', stages: 5, stepEvery: 8 },
+  wall: { name: '整面落地窗', desc: '场地大了一倍多，四幅毛球拼成的大画，一幅比一幅满。', stages: 4, stepEvery: 8, field: 'wall' },
+  tower: { name: '猫别墅长卷', desc: '同样的大窗，一整栋楼的毛球。清掉底下的，楼上的才会放下来。', stepEvery: 6, field: 'wall', rows: 40 },
 };
 
 // P=punpun, B=blue, E=peach, M=mint, K=milk, S=sesame, *=rainbow, .=空
@@ -94,6 +107,68 @@ export const PUZZLES = [
   },
 ];
 
+// 落地窗的四幅画。字母是画，减号是背景，背景由几种颜色成对斜着铺满
+const WALL_STAGES = [
+  {
+    name: '两条小鱼干',
+    fill: 'BMK',
+    rows: [
+      '------------',
+      '-E--EEE----',
+      '-EEEEEEE----',
+      '-E--EEE--E-',
+      '-----EEEEEEE',
+      '------EEE-E',
+      '------------',
+    ],
+  },
+  {
+    name: '一颗真心',
+    fill: 'BMKP',
+    rows: [
+      '------------',
+      '--EE---EE--',
+      '-EEEE--EEEE-',
+      '-EEEEEEEEE-',
+      '--EEEKKEEE--',
+      '---EEEEE---',
+      '----EEEE----',
+      '-----E-----',
+    ],
+  },
+  {
+    name: '胖胖大头照',
+    fill: 'BEM',
+    rows: [
+      '-PP------PP-',
+      '-PPP---PPP-',
+      '-PKKPPPPKKP-',
+      'KKKKKKKKKKK',
+      'PPSSPPPPSSPP',
+      'KKSKKKKKSKK',
+      'PPPPPEEPPPPP',
+      '-KKKEEEKKK-',
+      '--PPPPPPPP--',
+    ],
+  },
+  {
+    name: '雨后的彩虹',
+    fill: 'BKSM',
+    rows: [
+      '--SS-*--SS--',
+      '---EEEEE---',
+      '--EPPPPPPE--',
+      '-EPMMMMMPE-',
+      '-EPMBBBBMPE-',
+      'EPMBKKKBMPE',
+      'EPMBK--KBMPE',
+      'EPMB---BMPE',
+      '-KK------KK-',
+      'KKKK---KKKK',
+    ],
+  },
+];
+
 const CLASSIC_STAGES = [
   // 第 1 关：4 色清爽开局
   [
@@ -124,8 +199,10 @@ export class Bubble {
   constructor(mode = 'classic', rng = Math.random) {
     if (!MODES[mode]) mode = 'classic';
     this.mode = mode;
+    this.field = FIELDS[MODES[mode].field || 'sill'];
     this.rng = rng;
     this.grid = [];
+    this.above = []; // 长卷里还没放下来的行，第一行紧挨着现在的顶
     this.parity = 0;
     this.roof = 0;
     this.angle = 0;
@@ -159,7 +236,7 @@ export class Bubble {
   }
 
   colsOf(r) {
-    return this.isOddRow(r) ? COLS - 1 : COLS;
+    return this.isOddRow(r) ? this.field.cols - 1 : this.field.cols;
   }
 
   emptyRow(r) {
@@ -167,11 +244,11 @@ export class Bubble {
   }
 
   resetGrid() {
-    this.grid = Array.from({ length: GRID_CAP }, (_, r) => this.emptyRow(r));
+    this.grid = Array.from({ length: this.field.cap }, (_, r) => this.emptyRow(r));
   }
 
   cellX(r, c) {
-    return FIELD_X + R + c * R * 2 + (this.isOddRow(r) ? R : 0);
+    return this.field.x + R + c * R * 2 + (this.isOddRow(r) ? R : 0);
   }
 
   cellY(r) {
@@ -183,7 +260,7 @@ export class Bubble {
   }
 
   get clearable() {
-    return this.mode === 'classic' || this.mode === 'puzzle';
+    return this.mode !== 'endless';
   }
 
   get shotsLeftToStep() {
@@ -200,6 +277,8 @@ export class Bubble {
     this.stepShots = 0;
     if (this.mode === 'classic') this.loadStage(1);
     else if (this.mode === 'puzzle') this.loadPuzzle(1);
+    else if (this.mode === 'wall') this.loadWall(1);
+    else if (this.mode === 'tower') this.loadTower();
     else this.loadEndless();
   }
 
@@ -231,6 +310,70 @@ export class Bubble {
     this.nextBubble = p.next;
   }
 
+  loadWall(n) {
+    this.stage = n;
+    const p = WALL_STAGES[(n - 1) % WALL_STAGES.length];
+    this.applyPattern(p.rows.map((line, r) => [...line].map((ch, c) => (ch === '-' ? p.fill[((c >> 1) + r) % p.fill.length] : ch)).join('')));
+    this.current = this.pickColor(false);
+    this.nextBubble = this.pickColor(true);
+  }
+
+  get stageName() {
+    if (this.mode === 'puzzle') return `第 ${this.stage} 局 · ${PUZZLES[(this.stage - 1) % PUZZLES.length].name}`;
+    if (this.mode === 'wall') return `第 ${this.stage} 幅 · ${WALL_STAGES[(this.stage - 1) % WALL_STAGES.length].name}`;
+    return '';
+  }
+
+  // 一整栋楼的毛球从下往上排好，窗口里先看到最底下几行。每行都是满的，所以放下来时不会有悬空球
+  loadTower() {
+    this.parity = 0;
+    this.roof = 0;
+    this.stepShots = 0;
+    this.resetGrid();
+    const { cols } = this.field;
+    const total = MODES.tower.rows;
+    const rows = [];
+    for (let k = 0; k < total; k++) {
+      // 越往上颜色越多，每十行换一层楼的主色
+      const kinds = Math.min(6, 4 + Math.floor(k / 14));
+      const lead = COLORS[Math.floor(k / 10) % COLORS.length];
+      const pool = [...new Set([lead, ...COLORS])].slice(0, kinds);
+      const n = k % 2 ? cols - 1 : cols;
+      const below = rows[k - 1];
+      const row = [];
+      for (let c = 0; c < n; c++) {
+        const luck = this.rng();
+        if (c && luck < 0.3) row.push(row[c - 1]);
+        else if (below && luck < 0.55) row.push(below[Math.min(c, below.length - 1)]);
+        else row.push(pool[Math.floor(this.rng() * pool.length)]);
+      }
+      if (k % 9 === 8) row[Math.floor(this.rng() * n)] = RAINBOW;
+      rows.push(row);
+    }
+    const seen = 9;
+    for (let r = 0; r < seen; r++) this.grid[r] = rows[seen - 1 - r];
+    this.above = rows.slice(seen);
+    this.current = this.pickColor(false);
+    this.nextBubble = this.pickColor(true);
+  }
+
+  // 楼上放一行下来
+  lower() {
+    this.parity ^= 1;
+    this.grid.unshift(this.above.shift());
+    this.grid.length = this.field.cap;
+  }
+
+  // 底下腾出地方就接着往下放，相当于镜头跟着往上爬
+  climb() {
+    let n = 0;
+    while (this.above.length && this.deepest < 8) {
+      this.lower();
+      n++;
+    }
+    if (n) this.emit('climb', { rows: n, left: this.above.length });
+  }
+
   makeRandomRow(cols, colorCount = 6) {
     const pool = COLORS.slice(0, colorCount);
     const row = [];
@@ -257,7 +400,7 @@ export class Bubble {
     const top = this.makeRandomRow(this.colsOf(0), 6);
     if (this.rng() < 0.12) top[Math.floor(this.rng() * top.length)] = RAINBOW;
     this.grid.unshift(top);
-    while (this.grid.length > GRID_CAP) this.grid.pop();
+    while (this.grid.length > this.field.cap) this.grid.pop();
   }
 
   boardColors() {
@@ -337,8 +480,8 @@ export class Bubble {
 
   // 连续几何射线求交：瞄准预览 aimPath 与逐帧飞行 stepShot 100% 共用同一碰撞核，杜绝帧率误差与瞄准撒谎
   traceNextHit(x, y, dx, dy) {
-    const minX = FIELD_X + R;
-    const maxX = FIELD_X + FIELD_W - R;
+    const minX = this.field.x + R;
+    const maxX = this.field.x + this.field.w - R;
     const topY = this.ceilY;
 
     let tWall = Infinity;
@@ -418,8 +561,8 @@ export class Bubble {
   // 返回折线轨迹点：发射口 ->（至多 maxBounces 次墙壁反弹点）-> 落点
   aimPath(angle = this.angle, maxBounces = 1) {
     const a = clamp(angle, -MAX_ANGLE, MAX_ANGLE);
-    let x = LAUNCH_X;
-    let y = LAUNCH_Y;
+    let x = this.field.launchX;
+    let y = this.field.launchY;
     let dx = Math.sin(a);
     let dy = -Math.cos(a);
     let bounces = 0;
@@ -550,18 +693,24 @@ export class Bubble {
 
   hasCrossedDanger() {
     for (let r = 0; r < this.grid.length; r++) {
-      if (r + this.roof < MAX_ROWS) continue;
+      if (r + this.roof < this.field.rows) continue;
       if (this.grid[r].some(Boolean)) return true;
     }
     return false;
   }
 
-  get danger() {
+  // 最低那颗毛球在第几行，算上压下来的屋檐；空场是 -1
+  get deepest() {
     let deepest = -1;
     for (let r = 0; r < this.grid.length; r++) {
       if (this.grid[r].some(Boolean)) deepest = r + this.roof;
     }
-    return deepest < 0 ? 0 : clamp((deepest - (MAX_ROWS - 4)) / 3, 0, 1);
+    return deepest;
+  }
+
+  get danger() {
+    const { deepest } = this;
+    return deepest < 0 ? 0 : clamp((deepest - (this.field.rows - 4)) / 3, 0, 1);
   }
 
   fire(angle = this.angle) {
@@ -569,8 +718,8 @@ export class Bubble {
     const a = this.setAngle(angle);
     const color = this.current;
     this.shot = {
-      x: LAUNCH_X,
-      y: LAUNCH_Y,
+      x: this.field.launchX,
+      y: this.field.launchY,
       dx: Math.sin(a),
       dy: -Math.cos(a),
       color,
@@ -662,8 +811,29 @@ export class Bubble {
       }
     }
 
+    this.climb();
     if (this.isBoardEmpty()) {
       this.stats.stages++;
+      if (this.mode === 'tower') {
+        this.score += 2000;
+        this.won = true;
+        this.over = true;
+        this.emit('stageClear', { stage: 1, bonus: 2000 });
+        this.emit('win');
+        return;
+      }
+      if (this.mode === 'wall') {
+        const last = this.stage >= MODES.wall.stages;
+        const bonus = 400 * this.stage + (last ? 800 : 0);
+        this.score += bonus;
+        this.emit('stageClear', { stage: this.stage, bonus });
+        if (last) {
+          this.won = true;
+          this.over = true;
+          this.emit('win');
+        } else this.loadWall(this.stage + 1);
+        return;
+      }
       if (this.mode === 'classic') {
         const bonus = 300 * this.stage;
         this.score += bonus;
@@ -711,6 +881,9 @@ export class Bubble {
       if (this.mode === 'endless') {
         this.pushTopRow();
         this.emit('pushRow');
+      } else if (this.above.length) {
+        this.lower();
+        this.emit('climb', { rows: 1, left: this.above.length, pushed: true });
       } else {
         this.roof++;
         this.emit('ceiling', { roof: this.roof });
@@ -741,7 +914,7 @@ export class Bubble {
 
   tick(dt) {
     if (this.over || dt <= 0) return;
-    if (this.shot) this.stepShot(SPEED * dt);
+    if (this.shot) this.stepShot(this.field.speed * dt);
   }
 
   save() {
@@ -761,6 +934,7 @@ export class Bubble {
       shot: this.shot ? { ...this.shot } : null,
       stats: { ...this.stats },
       grid: this.grid.map((row) => [...row]),
+      ...(this.mode === 'tower' && { above: this.above.map((row) => [...row]) }),
     };
   }
 
@@ -774,12 +948,12 @@ export class Bubble {
         if (!Number.isFinite(d[k])) return null;
         g[k] = d[k];
       }
-      if (g.roof < 0 || g.roof > MAX_ROWS || g.score < 0 || g.shots < 0 || g.stepShots < 0 || g.stage < 1 || g.maxDrop < 0) return null;
+      if (g.roof < 0 || g.roof > g.field.rows || g.score < 0 || g.shots < 0 || g.stepShots < 0 || g.stage < 1 || g.maxDrop < 0) return null;
       g.angle = clamp(g.angle, -MAX_ANGLE, MAX_ANGLE);
       if (!ALL_TYPES.includes(d.current) || !ALL_TYPES.includes(d.nextBubble)) return null;
       g.current = d.current;
       g.nextBubble = d.nextBubble;
-      if (!Array.isArray(d.grid) || d.grid.length !== GRID_CAP) return null;
+      if (!Array.isArray(d.grid) || d.grid.length !== g.field.cap) return null;
       g.grid = d.grid.map((row, r) => {
         if (!Array.isArray(row) || row.length !== g.colsOf(r)) throw 0;
         return row.map((c) => {
@@ -788,6 +962,14 @@ export class Bubble {
           return c;
         });
       });
+      if (d.mode === 'tower') {
+        if (!Array.isArray(d.above) || d.above.length >= MODES.tower.rows) return null;
+        g.above = d.above.map((row, k) => {
+          // 隔一行缩半格，长度要和现在的顶行对得上
+          if (!Array.isArray(row) || row.length !== g.colsOf(k + 1) || !row.every((c) => ALL_TYPES.includes(c))) throw 0;
+          return [...row];
+        });
+      }
       if (g.hasCrossedDanger()) return null;
       if (d.shot !== null) {
         if (!d.shot || typeof d.shot !== 'object' || !ALL_TYPES.includes(d.shot.color)) return null;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  Bubble, COLS, MAX_ROWS, R, FIELD_X, FIELD_W, LAUNCH_X, LAUNCH_Y, MAX_ANGLE, COLORS, RAINBOW, PUZZLES,
+  Bubble, COLS, MAX_ROWS, R, FIELD_X, FIELD_W, LAUNCH_X, LAUNCH_Y, MAX_ANGLE, COLORS, RAINBOW, PUZZLES, FIELDS, MODES,
 } from '../js/bubble-core.js';
 import { rngFrom } from '../js/util.js';
 
@@ -225,7 +225,7 @@ test('5 局巧射残局初始均稳固挂载，存档与读档严密校验', () 
 });
 
 test('多随机种子高频射击模拟：六角格永不越界、无悬空残留、存档随时可恢复', () => {
-  for (const mode of ['classic', 'endless', 'puzzle']) {
+  for (const mode of Object.keys(MODES)) {
     for (let seed = 0; seed < 6; seed++) {
       const rng = rngFrom(`fuzz:${mode}:${seed}`);
       const g = new Bubble(mode, rng);
@@ -250,3 +250,66 @@ test('多随机种子高频射击模拟：六角格永不越界、无悬空残�
   }
 });
 
+
+test('大场地：每行多四颗、多五行，瞄准线和实际落点照样一致', () => {
+  assert.deepEqual([FIELDS.sill.cols, FIELDS.sill.rows], [COLS, MAX_ROWS]);
+  assert.ok(FIELDS.wall.cols * FIELDS.wall.rows > COLS * MAX_ROWS * 2);
+  for (const mode of ['wall', 'tower']) {
+    for (let i = 0; i < 40; i++) {
+      const g1 = new Bubble(mode, rngFrom(`${mode}-${i}`));
+      const g2 = Bubble.restore(JSON.parse(JSON.stringify(g1.save())));
+      const ang = -MAX_ANGLE + (2 * MAX_ANGLE * i) / 39;
+      const end = g1.aimPath(ang, 9).at(-1);
+      assert.equal(end.terminal, true);
+      const pred = g1.snapCell(end.x, end.y, end.hit);
+      g2.fire(ang);
+      while (g2.shot) g2.tick(1 / 60);
+      const land = g2.takeEvents().find((e) => e.t === 'land');
+      assert.deepEqual([land.r, land.c], pred);
+    }
+  }
+});
+
+test('落地窗四幅画：每幅都铺得下、挂得住，清完四幅才算赢', () => {
+  const g = new Bubble('wall', rngFrom('wall'));
+  for (let n = 1; n <= 4; n++) {
+    g.loadWall(n);
+    assert.equal(g.findUnanchored().length, 0, `第 ${n} 幅有悬空球`);
+    assert.ok(g.deepest < g.field.rows - 5, `第 ${n} 幅离警戒线太近`);
+    assert.ok(g.stageName.startsWith(`第 ${n} 幅`));
+    clearBoard(g);
+    g.grid[0][5] = g.grid[0][6] = g.current = 'blue';
+    g.fire(0);
+    g.resolveShot();
+    assert.equal(g.over, n === 4);
+  }
+  assert.ok(g.won);
+});
+
+test('猫别墅长卷：清掉底下才放下来，顶楼清光算赢，中途存档接得上', () => {
+  const g = new Bubble('tower', rngFrom('tower'));
+  const total = g.above.length;
+  assert.equal(total + 9, MODES.tower.rows);
+  // 底下只留一行，楼上要补到看得见的深度，半格错位不能乱
+  for (let r = 1; r < g.grid.length; r++) g.grid[r].fill(null);
+  g.climb();
+  assert.equal(g.above.length, total - 8);
+  assert.equal(g.deepest, 8);
+  g.grid.forEach((row, r) => assert.equal(row.length, g.colsOf(r)));
+  assert.equal(g.findUnanchored().length, 0);
+
+  const snap = JSON.parse(JSON.stringify(g.save()));
+  assert.deepEqual(Bubble.restore(snap).save(), snap);
+  for (const above of [undefined, [['blue']], snap.above.slice(1), [...snap.above, ...snap.above]]) {
+    assert.equal(Bubble.restore({ ...snap, above }), null);
+  }
+
+  g.above = [];
+  clearBoard(g);
+  g.parity = 0;
+  g.grid[0] = g.emptyRow(0);
+  g.grid[0][5] = g.grid[0][6] = g.current = 'mint';
+  g.fire(0);
+  g.resolveShot();
+  assert.ok(g.won && g.over);
+});
