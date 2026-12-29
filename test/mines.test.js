@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { LEVELS, Mines } from '../js/mines-core.js';
 import { rngFrom } from '../js/util.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
-test('四种大小：猫的数量对，起手一圈安全，全程不用猜', () => {
+test('六种大小：猫的数量对，起手一圈安全，全程不用猜', () => {
   for (const [id, L] of Object.entries(LEVELS)) {
-    for (let s = 0; s < (id === 'big' ? 8 : 60); s++) {
+    for (let s = 0; s < (L.w >= 16 ? 8 : 60); s++) {
       const rng = rngFrom(`${id}${s}`);
-      const m = new Mines(L.w, L.h, L.cats, rng);
+      const m = new Mines(L.w, L.h, L.cats, rng, L.brain);
       const start = Math.floor(rng() * m.size);
       m.begin(start);
       assert.equal(sum(m.cat), L.cats);
@@ -95,4 +96,47 @@ test('存档能读回，坏的当没有', () => {
   const s = JSON.parse(JSON.stringify(m.save()));
   assert.deepEqual(Mines.restore(s).save(), s);
   for (const bad of [null, {}, { ...s, cat: '1' }, { ...s, cats: 3 }, { ...s, open: s.cat }, { ...s, time: null }]) assert.equal(Mines.restore(bad), null);
+});
+
+test('加难的两张真的更费脑子：要对照的线索比整间屋子多好几倍', () => {
+  const leaps = (id, s) => {
+    const L = LEVELS[id];
+    const m = new Mines(L.w, L.h, L.cats, rngFrom(`hard${s}`), L.brain);
+    m.begin(200);
+    const r = m.solve(200);
+    assert.ok(r.done);
+    return r.leaps;
+  };
+  const avg = (id) => [0, 1, 2, 3, 4].reduce((a, s) => a + leaps(id, s), 0) / 5;
+  const big = avg('big');
+  for (const id of ['attic', 'tower']) assert.ok(avg(id) > big * 3, `${id} 没有比整间屋子难多少`);
+});
+
+test('手机太慢来不及摆好时，宁可少放几只，也不交出要靠猜的图', () => {
+  for (let s = 0; s < 20; s++) {
+    const m = new Mines(24, 40, 230, rngFrom(`slow${s}`));
+    m.place(500, -1);
+    assert.ok(m.noGuess && m.solve(500).done);
+    assert.equal(sum(m.cat), m.cats);
+  }
+});
+
+test('推理器和提示用的规则一样强，翻开的格子一格不差', () => {
+  for (let s = 0; s < 300; s++) {
+    const rng = rngFrom(`same${s}`);
+    const m = new Mines(12, 14, 34, rng);
+    for (let n = 0; n < 34; ) {
+      const i = Math.floor(rng() * m.size);
+      if (i !== 40 && !m.near[40].includes(i) && !m.cat[i]) n += m.cat[i] = 1;
+    }
+    m.count();
+    m.state = 'playing';
+    m.reveal(40);
+    for (let safe; (safe = m.deduce(m.open).safe).size; ) safe.forEach((i) => m.reveal(i));
+    assert.deepEqual([...m.solve(40).open], [...m.open]);
+  }
+});
+
+test('改过推理器后，每日一窝还是原来那张图', () => {
+  assert.equal(createHash('sha1').update(Mines.daily('2026-12-29').save().cat).digest('hex'), '6702b5fc92260a154b9f5af26d5e5999daddbd82');
 });
