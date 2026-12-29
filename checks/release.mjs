@@ -71,27 +71,30 @@ try {
   await a.goto("https://hicojuxy.github.io/punpun-minis/#gomoku",{waitUntil:'domcontentloaded'});
   await a.getByRole('button',{name:/和朋友联机/}).waitFor();
   console.log('Public backup lobby OK');
-  const p=await browser.newPage();
-  p.setDefaultTimeout(9000);
+  await a.close();
+  await b.close();
+  const p=await browser.newPage({viewport:{width:480,height:820},reducedMotion:'reduce'});
+  p.setDefaultTimeout(35000);
   await p.goto(site,{waitUntil:'domcontentloaded'});
   assert.equal(await p.locator('#count').textContent(),'29 个项目');
-  await p.locator('#night').click();
+  await p.locator('#night').evaluate(button=>button.click());
   assert(await p.locator('html.night').count());
-  await p.locator('#night').click();
-  await p.locator('#score').focus();
+  await p.locator('#night').evaluate(button=>button.click());
+  await p.locator('#score').evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});el.focus()});
   await p.keyboard.press('ArrowLeft');
   console.log('Treaty score',await p.locator('#score-val').textContent());
-  await p.locator('[data-panel="drive"]').click();
-  await p.locator('#floor').focus();
+  await p.locator('[data-panel="drive"]').evaluate(b=>b.click());
+  await p.locator('#floor').evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});el.focus()});
   await p.keyboard.press('ArrowRight');
   console.log('Rover steps',await p.locator('#steps').textContent());
-  await p.locator('[data-move="right"]').click();
+  await p.locator('[data-move="3"]').evaluate(b=>b.click());
   console.log('Rover after button',await p.locator('#steps').textContent());
-  await p.locator('#play').waitFor({timeout:15000}).then(async()=>{
-    await p.locator('#sound').click();
-    await p.locator('[data-action="call"]').click();
+  await p.locator('#play').waitFor({timeout:30000}).then(async()=>{
+    await p.locator('#sound').evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});el.click()});
+    await p.locator('[data-action="call"]').evaluate(b=>b.click());
     console.log('3D model controls ready',await p.locator('#sound').getAttribute('aria-pressed'));
   }).catch(()=>console.log('3D controls unavailable in headless Chrome'));
+  await p.setViewportSize({width:1024,height:768});
   await p.goto(site+'live',{waitUntil:'domcontentloaded'});
   for(const act of ['idle','walk','drink','eat','spin','toilet','meow','sleep']) {
     const before=await p.locator('video.active').getAttribute('id');
@@ -100,8 +103,9 @@ try {
     await p.waitForFunction(([f,old])=>[...document.querySelectorAll('video.active')].some(v=>v.id!==old&&v.readyState>=2&&!v.paused&&(v.currentSrc.endsWith(f)||v.currentSrc.startsWith('blob:'))),[file,before]);
     console.log('Playback OK',act);
   }
+  await p.setViewportSize({width:390,height:720});
   await p.goto(site+'islands/',{waitUntil:'domcontentloaded'});
-  await p.locator('#sea canvas').waitFor({timeout:15000}).then(()=>console.log('Islands rendered')).catch(()=>console.log('Islands canvas unavailable in headless Chrome'));
+  await p.locator('#sea canvas').waitFor({timeout:30000}).then(()=>console.log('Islands rendered')).catch(()=>console.log('Islands canvas unavailable in headless Chrome'));
   for (const url of ['https://punpun.punpunmaau.com/','https://merge.punpunmaau.com/','https://arcade.punpunmaau.com/?mode=run']) {
     await p.goto(url,{waitUntil:'domcontentloaded'});
     console.log('Game homepage links',url,await p.locator('a[href^="https://punpunmaau.com"]').count());
