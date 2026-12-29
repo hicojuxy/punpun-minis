@@ -8,6 +8,8 @@ import { earn } from './stickers.js';
 import { clamp, clock } from './util.js';
 import { canvasPoint } from './touch.js';
 import { Fx } from './fx.js';
+import { gomokuURL } from './gomoku-link.js';
+import { Room } from './gomoku-room.js';
 
 const VIEW_W = 428;
 const VIEW_H = 504;
@@ -19,6 +21,36 @@ const BOARD_X = (VIEW_W - BOARD_W) / 2; // 8
 const BOARD_Y = 82;
 const GRID_X = BOARD_X + BOARD_PAD; // 28
 const GRID_Y = BOARD_Y + BOARD_PAD; // 102
+
+// 联机的座位钥匙：这一页自己的放 sessionStorage，刷新还在；另存一份，关掉页面后能从菜单回去
+const SEAT = 'punpun_gomoku_seat';
+const seatHere = {
+  get() {
+    try {
+      return JSON.parse(sessionStorage.getItem(SEAT));
+    } catch (_) {
+      return null;
+    }
+  },
+  set(v) {
+    try {
+      if (v) sessionStorage.setItem(SEAT, JSON.stringify(v));
+      else sessionStorage.removeItem(SEAT);
+    } catch (_) {}
+  },
+};
+
+// 在自己电脑上用 http 打开时没有 clipboard，退回老办法
+async function copyText(value) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(value);
+  const t = document.createElement('textarea');
+  t.value = value;
+  document.body.append(t);
+  t.select();
+  const ok = document.execCommand('copy');
+  t.remove();
+  if (!ok) throw new Error('copy');
+}
 
 export class GomokuGame {
   constructor({ canvas, ui }) {
@@ -38,6 +70,8 @@ export class GomokuGame {
     this.cellCss = CELL;
     this.padFlags = '';
     this.core = new Gomoku('blue');
+    this.room = null; // 联机时的房间
+    this.url = gomokuURL();
     this.demo = true;
     this.seedDemo();
     this.bindTouch();
@@ -55,7 +89,8 @@ export class GomokuGame {
     return {
       title: '胖胖五子棋',
       lead: '乳白胖胖先手，芝麻黑猫后手。横、竖、斜任意连成五只猫团子就赢啦！',
-      modes: Object.entries(MODES).map(([id, m]) => {
+      modes: Object.entries(MODES).filter(([id]) => id !== 'net' || this.url).map(([id, m]) => {
+        if (id === 'net') return { id, ...m, open: () => this.lobby() };
         const b = store.best(`gomoku.${id}`);
         return { id, ...m, best: b ? `最快 ${b} 手` : 0 };
       }),
@@ -67,22 +102,201 @@ export class GomokuGame {
         ['手机防误触', '触屏点一下空交叉点会挪动金色猫爪准星，再点同一点（或点下方「落子」按钮）才正式放猫，绝不手滑下错。'],
         ['电脑鼠标', '鼠标移到交叉点会预览半透明猫团子，单击直接落子。'],
         ['键盘操作', '方向键或 WASD 移动准星，空格或回车落子，Z 悔一步，H 支一招，P 暂停。'],
+        ...(this.url ? [['和朋友联机', '一个人开房间，把六位房间号或链接发给另一个人就能下。第一局开房间的先手，之后每局对调。掉线了会自己连回来，棋还在。联机不能悔棋和支招。']] : []),
         ['悔棋与支招', '下错了可点「悔一步」撤回上一轮；拿不准时点「支一招」，大胖胖会帮你标出好位置。'],
       ],
     };
   }
 
-  hud = () => [['turn', '当前'], ['moves', '手数'], ['time', '用时'], ['best', '最快']];
+  hud = () => [['turn', '当前'], ['moves', '手数'], ['time', '用时'], ['best', this.room ? '比分' : '最快']];
 
-  pads = [
+  get pads() {
+    return this.room ? this.allPads.slice(0, 1) : this.allPads;
+  }
+
+  allPads = [
     { id: 'fire', label: '落子', icon: 'paw', main: true },
     { id: 'undo', label: '悔一步', icon: 'undo' },
     { id: 'hint', label: '支一招', icon: 'hint' },
   ];
 
+  // ---------- 联机 ----------
+
+  // 正在联机对局，切走窗口时不自动暂停
+  get live() {
+    return Boolean(this.room);
+  }
+
+  get pauseActs() {
+    return this.room && [{ label: '离开房间', fn: () => this.leaveRoom() }];
+  }
+
+  lobby(note = '') {
+    this.quit();
+    const back = store.get('gomoku.room');
+    const recent = back && Date.now() - back.at < 86400000;
+    this.ui.paper(
+      `<h2 id="sheetTitle">和朋友联机</h2>
+       <p class="lead">${note || '两个人各用各的手机或电脑。一个人开房间，另一个人输入房间号。'}</p>
+       <label class="code">房间号<input id="roomCode" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="六位数字"></label>`,
+      [
+        { label: '加入房间', fn: () => this.joinTyped() },
+        { label: '开一个新房间', go: true, fn: () => this.enterRoom({ t: 'new' }) },
+        ...(recent ? [{ label: `回到房间 ${back.code}`, fn: () => this.enterRoom({ t: 'join', room: back.code, key: back.key }) }] : []),
+        { label: '换个玩法', fn: this.ui.menu },
+      ],
+    );
+    const input = document.getElementById('roomCode');
+    if (input) {
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') this.joinTyped();
+      };
+    }
+  }
+
+  joinTyped() {
+    const code = document.getElementById('roomCode').value.replace(/\D/g, '');
+    if (code.length === 6) this.enterRoom(this.ticket(code));
+    else this.lobby('房间号是六位数字，再看一眼。');
+  }
+
+  // 有这间房的钥匙就带上。别的页面留下的钥匙只算试试看，免得自己跟自己抢座位
+  ticket(code) {
+    const mine = seatHere.get();
+    if (mine?.code === code) return { t: 'join', room: code, key: mine.key };
+    const back = store.get('gomoku.room');
+    if (back?.code === code) return { t: 'join', room: code, key: back.key, soft: true };
+    return { t: 'join', room: code };
+  }
+
+  // 点邀请链接进来
+  invite(code) {
+    if (!this.url || !/^\d{6}$/.test(code) || (this.room && this.room.code === code)) return;
+    this.enterRoom(this.ticket(code));
+  }
+
+  enterRoom(open) {
+    this.quit();
+    this.ui.paper('<h2 id="sheetTitle">正在连接</h2><p class="lead">在找联机服务，稍等一下。</p>', [{ label: '不等了', fn: () => this.lobby() }]);
+    this.slow = setTimeout(() => {
+      this.ui.paper('<h2 id="sheetTitle">还没连上</h2><p class="lead">联机服务暂时连不上，可能是网络的问题。会一直试，你也可以先玩别的。</p>', [{ label: '不等了', fn: () => this.lobby() }]);
+    }, 9000);
+    const room = new Room({ url: this.url, open, on: (what, why) => room === this.room && this.onRoom(what, why) });
+    this.room = room;
+  }
+
+  onRoom(what, why) {
+    const { room } = this;
+    if (what === 'no' || what === 'gone' || what === 'moved') {
+      const told = { missing: '没有这个房间，可能散了，或者号码不对。', full: '这个房间已经坐满两个人了。', busy: '现在房间太多，过一会儿再开。' };
+      // 号码打错或房间满了，不该把另一间还在下的忘掉
+      if (what === 'gone' || (why === 'missing' && store.get('gomoku.room')?.code === room.code)) this.forget();
+      else seatHere.set(null);
+      this.lobby(what === 'gone' ? '对方离开了，房间散了。' : what === 'moved' ? '你在另一个页面打开了这个房间，这边就停了。' : told[why]);
+      return;
+    }
+    if (what === 'seated') {
+      clearTimeout(this.slow);
+      seatHere.set({ code: room.code, key: room.key });
+      store.set('gomoku.room', { code: room.code, key: room.key, at: Date.now() });
+      history.replaceState(null, '', `#gomoku/${room.code}`);
+      if (!room.full) this.waitPaper();
+    }
+    if (what === 'round') {
+      this.ui.enter(() => this.start('net', room.core));
+      // 回来时这局已经下完了，直接给结果，不重复记贴纸
+      this.old = room.core.over && !room.core.events.length;
+      if (this.old) this.ending = 0.6;
+      const text = room.core.over || room.core.moves.length ? '接着上次的棋' : room.me === PUNPUN ? '你先手，执白' : '对方先手，你执黑';
+      this.fx.word(text, VIEW_W / 2, BOARD_Y + 46, { size: 26, color: '#FFD670', life: 1.8 });
+      this.ui.say(text);
+      play('level');
+    }
+    if (what === 'other') this.ui.say(room.other ? '对方回来了' : '对方掉线了，座位给他留着');
+    if (what === 'asked') play('sticker');
+    if (what === 'sync') {
+      if (this.core !== room.core) {
+        // 整盘重摆过，准星和动画从头来
+        this.core = room.core;
+        this.pops.clear();
+        this.ending = 0;
+      }
+      if (this.done) this.overPaper();
+    }
+  }
+
+  get inviteURL() {
+    return location.protocol.startsWith('http') ? location.href.replace(/#.*/, `#gomoku/${this.room.code}`) : '';
+  }
+
+  waitPaper(copied = false) {
+    const link = this.inviteURL;
+    const acts = [{ label: '不等了', fn: () => this.leaveRoom() }];
+    if (link) {
+      acts.unshift({
+        label: copied ? '复制好了，发给对方吧' : navigator.share ? '把链接发给对方' : '复制邀请链接',
+        go: true,
+        fn: async () => {
+          try {
+            if (navigator.share) await navigator.share({ title: '胖胖五子棋', text: `来下五子棋，房间号 ${this.room.code}`, url: link });
+            else {
+              await copyText(link);
+              if (this.room && !this.room.full) this.waitPaper(true);
+            }
+          } catch (_) {
+            // 取消了分享，或者浏览器不让复制：号码就在上面，照着念也行
+          }
+        },
+      });
+    }
+    this.ui.paper(`<h2 id="sheetTitle">等对方进来</h2><p class="lead">把这个房间号告诉对方，他进来就自动开局。</p><p class="room-code">${this.room.code}</p>`, acts);
+  }
+
+  forget(all = true) {
+    seatHere.set(null);
+    if (all) store.del('gomoku.room');
+  }
+
+  leaveRoom() {
+    this.room?.bye();
+    this.forget();
+    this.lobby();
+  }
+
+  // 断开但不散房间，回来还能接着下
+  quit() {
+    clearTimeout(this.slow);
+    if (!this.room) return;
+    this.room.quit();
+    this.room = null;
+    this.done = null;
+    this.ending = 0;
+    this.core = new Gomoku('blue');
+    this.demo = true;
+    this.seedDemo();
+    this.bg = null;
+    if (location.hash.startsWith('#gomoku/')) history.replaceState(null, '', '#gomoku');
+  }
+
+  overPaper() {
+    const { room } = this;
+    const asked = room.again[1 - room.seat];
+    const waiting = room.want === room.round;
+    this.ui.result({
+      ...this.done,
+      note: waiting ? '等对方也点再来一局' : asked ? '对方想再来一局' : room.other ? '' : '对方现在不在线',
+      acts: [
+        ...(waiting ? [] : [{ label: asked ? '好，再来一局' : '再来一局', go: true, fn: () => { room.askAgain(); this.overPaper(); } }]),
+        { label: '离开房间', fn: () => this.leaveRoom() },
+      ],
+    });
+    this.done.stickers = [];
+  }
+
   start(mode, saved) {
     this.cancelTouch?.();
     this.demo = false;
+    this.done = null;
     this.core = saved || new Gomoku(mode);
     if (!saved) store.del('gomoku.save');
     this.fx.clear();
@@ -106,7 +320,7 @@ export class GomokuGame {
   }
 
   keep() {
-    if (this.demo) return;
+    if (this.demo || this.room) return;
     const s = this.core.save();
     if (s) store.set('gomoku.save', s);
   }
@@ -127,6 +341,7 @@ export class GomokuGame {
   canHumanAct() {
     const c = this.core;
     if (c.over || this.ending > 0) return false;
+    if (this.room) return this.room.myTurn;
     if (c.isAI && c.turn !== PUNPUN) return false;
     return true;
   }
@@ -152,7 +367,7 @@ export class GomokuGame {
       this.ui.say('这里已经坐着一只猫啦');
       return false;
     }
-    if (!c.place(x, y)) return false;
+    if (!(this.room ? this.room.put(x, y) : c.place(x, y))) return false;
     this.aim = { x, y, active: false };
     this.hover = null;
     if (c.isAI && !c.over && c.turn === SESAME) {
@@ -187,7 +402,7 @@ export class GomokuGame {
 
   doUndo() {
     const c = this.core;
-    if (c.over || (c.isAI && this.aiWait > 0)) return;
+    if (c.over || this.room || (c.isAI && this.aiWait > 0)) return;
     this.aiWait = 0;
     this.aiPulse = 0;
     if (!c.undo()) {
@@ -205,7 +420,7 @@ export class GomokuGame {
 
   doHint() {
     const c = this.core;
-    if (!this.canHumanAct()) return;
+    if (this.room || !this.canHumanAct()) return;
     const h = c.hint();
     if (!h) return;
     play('flag');
@@ -364,7 +579,7 @@ export class GomokuGame {
         if (!c.over) this.keep();
       }
       if (e.t === 'win') {
-        const humanWon = c.mode === 'duo' || e.winner === PUNPUN;
+        const humanWon = c.mode === 'duo' || e.winner === (this.room ? this.room.me : PUNPUN);
         play(humanWon ? 'win' : 'over');
         buzz(humanWon ? [20, 30, 45] : 30);
         this.fx.shake = 0.28;
@@ -372,7 +587,7 @@ export class GomokuGame {
           const [px, py] = this.pixelOf(wx, wy);
           this.fx.burst(px, py, ['#FFD670', '#FFA9A3', '#8FD9C6'], 9, 155);
         }
-        const label = e.winner === PUNPUN ? '乳白胖胖连成五子！' : c.mode === 'duo' ? '芝麻黑猫连成五子！' : '被对手连成五子啦！';
+        const label = this.room ? (humanWon ? '你连成五子，赢了！' : '对方先连成五子') : e.winner === PUNPUN ? '乳白胖胖连成五子！' : c.mode === 'duo' ? '芝麻黑猫连成五子！' : '被对手连成五子啦！';
         this.fx.word('五子连珠！', VIEW_W / 2, BOARD_Y + 46, { size: 30, color: '#FFD670', life: 1.5 });
         this.ui.say(label);
         this.ending = 1.45;
@@ -399,7 +614,9 @@ export class GomokuGame {
       this.ui.pad('fire', { off: !canAct, on: aimReady && this.aim.active });
     }
 
-    const turnName = c.over
+    const turnName = this.room
+      ? c.over ? (c.draw ? '平局' : c.winner === this.room.me ? '你赢了' : '对方赢') : c.turn === this.room.me ? '你' : '对方'
+      : c.over
       ? c.draw
         ? '平局'
         : c.winner === PUNPUN
@@ -414,11 +631,23 @@ export class GomokuGame {
     this.ui.set('moves', `${c.moves.length} 手`);
     this.ui.set('time', clock(c.time));
     const b = store.best(`gomoku.${c.mode}`);
-    this.ui.set('best', b ? `${b} 手` : '还没有');
+    this.ui.set('best', this.room ? `${this.room.wins[this.room.seat]} : ${this.room.wins[1 - this.room.seat]}` : b ? `${b} 手` : '还没有');
   }
 
   finish() {
     const c = this.core;
+    if (this.room) {
+      const won = c.winner === this.room.me;
+      const { wins, seat } = this.room;
+      this.done = {
+        title: c.draw ? '坐满一棋盘，平分秋色！' : won ? '漂亮！这局你赢了！' : '这局对方先连成五只',
+        win: won || c.draw,
+        rows: [['比分（你 : 对方）', `${wins[seat]} : ${wins[1 - seat]}`], ['总手数', `${c.moves.length} 手`], ['对局用时', clock(c.time, true)]],
+        stickers: this.old ? [] : earn({ add: { gomokuWins: won ? 1 : 0 } }),
+      };
+      this.overPaper();
+      return;
+    }
     store.del('gomoku.save');
     const won = (c.mode === 'duo' ? c.winner > 0 : c.winner === PUNPUN) ? 1 : 0;
     const beatHard = c.mode === 'punpun' && c.winner === PUNPUN ? 1 : 0;
@@ -582,13 +811,13 @@ export class GomokuGame {
     g.translate(BOARD_X + 32, 43);
     drawHead(g, 16, 'punpun', p1Mood);
     g.restore();
-    text(g, '乳白胖胖', BOARD_X + 86, 33, 13, dark ? '#EFE8D8' : INK, { weight: 800 });
+    text(g, this.room ? (this.room.me === PUNPUN ? '你' : '对方') : '乳白胖胖', BOARD_X + 86, 33, 13, dark ? '#EFE8D8' : INK, { weight: 800 });
     text(g, `${c.movesOf(PUNPUN)} 子`, BOARD_X + 86, 51, 11.5, dark ? '#98a69e' : '#6a7266', { weight: 700 });
 
     // 右侧：对手猫头像（随战局实时变换表情！）
     const p2Turn = !c.over && c.turn === SESAME;
     const oppCoat = MODES[c.mode].coat || 'sesame';
-    const oppName = { milk: '小奶猫', blue: '蓝猫棋友', punpun: '黑猫宗师', duo: '芝麻黑猫' }[c.mode];
+    const oppName = this.room ? (this.room.me === SESAME ? '你' : '对方') : { milk: '小奶猫', blue: '蓝猫棋友', punpun: '黑猫宗师', duo: '芝麻黑猫' }[c.mode];
     const p2Mood = c.over
       ? c.winner === SESAME
         ? 'happy'
@@ -616,7 +845,9 @@ export class GomokuGame {
     text(g, `${c.movesOf(SESAME)} 子`, BOARD_X + BOARD_W - 86, 51, 11.5, dark ? '#98a69e' : '#6a7266', { weight: 700 });
 
     // 中间回合状态胶囊
-    const badge = c.over
+    const badge = this.room
+      ? !this.room.up ? '正在重连…' : c.over ? (c.draw ? '握手言和' : c.winner === this.room.me ? '你赢了！' : '对方赢了') : !this.room.other ? '对方掉线了' : c.turn === this.room.me ? '轮到你落子' : '等对方落子'
+      : c.over
       ? c.draw
         ? '握手言和'
         : c.winner === PUNPUN
