@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clock, dayKey, rngFrom } from '../js/util.js';
@@ -34,4 +35,12 @@ test('贴纸只发一次，每日按不同的日子算', () => {
   assert.deepEqual(earn({ daily: 'c' }).map((s) => s.id), ['daily']);
   store.set('stats', { fours: 'x', got: 5 });
   assert.deepEqual([stats().fours, stats().got], [0, []]);
+});
+
+test('网页版和离线版都有返回个人主页的链接', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const site = 'https://punpunmaau.com/';
+  for (const p of ['../index.html', '../lite/index.html']) assert.ok(read(p).includes(`<a href="${site}">`), p);
+  assert.ok(read('../js/main.js').includes(`href: '${site}'`));
+  assert.ok(read('../lite/index.html').split('<script>')[1].includes(site));
 });
