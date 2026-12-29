@@ -374,7 +374,7 @@ export class PunshaGame {
   }
 
   // 眼下能点哪些手牌
-  live(V, q) {
+  usable(V, q) {
     const me = V.seats[ME];
     if (!q) return [];
     if (q.kind === 'play') return this.skill ? skillPlay(V, ME).cards || [] : me.hand.filter((id) => !playable(V, ME, id).why);
@@ -383,7 +383,7 @@ export class PunshaGame {
   }
 
   renderHand(V, me, q) {
-    const live = this.live(V, q);
+    const live = this.usable(V, q);
     const picky = q && !['wait', 'grab', 'draft'].includes(q.kind);
     const order = Object.keys(KINDS);
     this.order = [...me.hand].sort((a, b) => order.indexOf(CARDS[a].k) - order.indexOf(CARDS[b].k) || a - b);
