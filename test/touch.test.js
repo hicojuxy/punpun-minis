@@ -100,6 +100,35 @@ test('方块在棋盘中间短横滑只移动一格，不当作旋转', () => {
   assert.deepEqual([game.core.active.x, game.core.active.r], [2, 0]);
 });
 
+test('方块左右移动防误转：微短横拨、斜向跟随横移、来回横拖回中与中偏左右点按均不旋转', () => {
+  const { game, send } = blocks();
+  const a = game.core.active;
+  // 1. 棋盘中间 8px 微短横拨：只左移 1 格，不旋转
+  send('pointerdown', 160, 230);
+  send('pointerup', 152, 231);
+  assert.deepEqual([a.x, a.r], [2, 0]);
+
+  // 2. 跟随下落方块的斜向横移（|dy| 略大于 |dx|，如 dx=+14, dy=+16）：右移 1 格，绝不旋转
+  send('pointerdown', 160, 230);
+  send('pointerup', 174, 246);
+  assert.deepEqual([a.x, a.r], [3, 0]);
+
+  // 3. 在中间小幅左拖再拖回起点附近（净位移极小但手指移动过）：绝不当成原地点按旋转
+  send('pointerdown', 160, 230);
+  send('pointermove', 147, 231);
+  send('pointerup', 159, 231);
+  assert.equal(a.r, 0);
+
+  // 4. 在棋盘中线偏左（x=118，第 3.6 列）和中线偏右（x=200，第 6.33 列）点按移动：分别左移和右移，不旋转
+  const xBefore = a.x;
+  send('pointerdown', 118, 230);
+  send('pointerup', 119, 230);
+  assert.deepEqual([a.x, a.r], [xBefore - 1, 0]);
+  send('pointerdown', 200, 230);
+  send('pointerup', 201, 230);
+  assert.deepEqual([a.x, a.r], [xBefore, 0]);
+});
+
 test('方块轻按一步，长按才连移，松开后不再多走', () => {
   const { game, advance } = blocks();
   const a = game.core.active;

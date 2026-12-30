@@ -151,7 +151,18 @@ export class BlocksGame {
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.ui.running() || p || e.button !== 0 || this.core.busy) return;
       const [x, y] = pos(e);
-      p = { id: e.pointerId, piece: this.core.active, x, y, sx: x, sy: y, t: performance.now(), axis: '' };
+      p = {
+        id: e.pointerId,
+        piece: this.core.active,
+        x, y,
+        lx: x, ly: y,
+        sx: x, sy: y,
+        max: 0,
+        travel: 0,
+        moved: false,
+        t: performance.now(),
+        axis: '',
+      };
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
@@ -161,13 +172,21 @@ export class BlocksGame {
       if (!p || p.id !== e.pointerId) return;
       if (p.piece !== this.core.active || !this.ui.running()) { p = null; return; }
       const [x, y] = pos(e);
+      p.travel += Math.hypot(x - p.lx, y - p.ly);
+      p.lx = x;
+      p.ly = y;
       const dx = Math.abs(x - p.sx), dy = Math.abs(y - p.sy);
-      if (!p.axis && Math.max(dx, dy) >= CELL * 0.7) p.axis = dx >= dy ? 'x' : 'y';
+      p.max = Math.max(p.max, Math.hypot(dx, dy));
+      if (!p.axis) {
+        if (dx >= CELL * 0.45 && dx >= dy * 0.8) p.axis = 'x';
+        else if (dy >= CELL * 0.7 && dy > dx * 1.25) p.axis = 'y';
+      }
       if (p.axis === 'x') {
-        while (Math.abs(x - p.x) >= CELL * 0.7) {
+        while (Math.abs(x - p.x) >= CELL * 0.6) {
           const d = Math.sign(x - p.x);
           if (!this.core.move(d)) { p.x = x; break; }
           p.x += d * CELL;
+          p.moved = true;
         }
         return;
       }
@@ -191,22 +210,34 @@ export class BlocksGame {
       if (!p) return;
       const q = p;
       p = null;
-      if (q.axis === 'x') return;
       const [x, y] = pos(e);
+      const dx = x - q.sx, dy = y - q.sy;
+      if (q.axis === 'x') {
+        if (!q.moved && Math.abs(dx) >= CELL * 0.23) this.core.move(Math.sign(dx));
+        return;
+      }
       const ms = performance.now() - q.t;
-      if (y - q.sy > CELL * 1.6 && ms < 260 && Math.abs(x - q.sx) < y - q.sy) this.core.hardDrop();
-      else if (!q.axis && Math.hypot(x - q.sx, y - q.sy) < CELL * 0.7) {
+      if (dy > CELL * 1.6 && ms < 260 && Math.abs(dx) < dy) {
+        this.core.hardDrop();
+        return;
+      }
+      if (q.axis) return;
+      // 短促横拨或带轻微下落弧线的横移一律算左右移动，绝不误触发旋转
+      if (Math.abs(dx) >= CELL * 0.23 && Math.abs(dx) >= Math.abs(dy) * 0.8) {
+        this.core.move(Math.sign(dx));
+        return;
+      }
+      // 只有手指/鼠标几乎没移动过的原地点按才按区域触发左移、右移或中间转身；
+      // 来回横拖后回到起点或斜向滑动均不再落入转身分支。
+      if (q.max < CELL * 0.22 && q.travel < CELL * 0.3) {
         if (q.sx > SIDE - 6) {
           if (q.sy < 104) this.act('hold');
           else if (q.sy > 336 && q.sy < 452) this.act('squash');
           return;
         }
-        // 短横滑优先于点按。点按按落指位置分三区，手指轻微抖动不改变操作。
-        const dx = x - q.sx;
         const col = (q.sx - BX) / CELL;
-        if (Math.abs(dx) >= CELL * 0.4 && Math.abs(dx) > Math.abs(y - q.sy)) this.core.move(Math.sign(dx));
-        else if (col < COLS / 3) this.core.move(-1);
-        else if (col >= COLS * 2 / 3) this.core.move(1);
+        if (col < 3.8) this.core.move(-1);
+        else if (col >= 6.2) this.core.move(1);
         else this.core.rotate(1);
       }
     };
