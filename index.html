@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <title>胖胖小游戏</title>
-  <meta name="claude:search" content="十七款以英短乳白「胖胖」为主角的经典网页小游戏合集：俄罗斯胖胖块、胖胖切西瓜、胖胖扫雷、贪吃长胖胖、2048 揣手胖、胖胖打砖块、胖胖推纸箱、纸箱拍胖胖、胖胖泡泡龙、胖胖跳猫爬架、胖胖消消乐、胖胖弹珠台、胖胖五子棋，还有争上游、接龙、守夜三款卡牌和身份对战的胖胖杀。手机和电脑都能玩，奶油纸感画风，带护眼黑夜模式、最高分和贴纸册。" />
+  <meta name="claude:search" content="二十款以英短乳白「胖胖」为主角的网页小游戏合集：俄罗斯胖胖块、胖胖切西瓜、胖胖扫雷、合成大胖胖、跑酷大胖胖、飞天大胖胖、贪吃长胖胖、2048 揣手胖、胖胖打砖块、胖胖推纸箱、纸箱拍胖胖、胖胖泡泡龙、胖胖跳猫爬架、胖胖消消乐、胖胖弹珠台、胖胖五子棋，还有争上游、接龙、守夜三款卡牌和身份对战的胖胖杀。手机和电脑都能玩，带护眼黑夜模式、最高分和贴纸册。" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f1e8" />
-  <meta name="description" content="十七款以英短乳白「胖胖」为主角的经典小游戏：俄罗斯方块、切西瓜、扫雷、贪吃蛇、2048、打砖块、推纸箱、打地鼠、泡泡龙、跳猫爬架、消消乐、弹珠台、五子棋、三款卡牌和身份对战的胖胖杀。" />
+  <meta name="description" content="二十款胖胖小游戏，手机和电脑都能玩。合成大胖胖、跑酷大胖胖、飞天大胖胖联网打开，方块、切西瓜、扫雷、2048、胖胖杀等十七款支持离线游玩。" />
   <meta name="gomoku-api" content="https://gomoku.punpunmaau.com" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
@@ -33,6 +33,9 @@
       <a href="#blocks"><canvas aria-hidden="true"></canvas><div><h2>俄罗斯胖胖块</h2><p>长条猫往下掉，排满一行就挪走。</p></div></a>
       <a href="#slice"><canvas aria-hidden="true"></canvas><div><h2>胖胖切西瓜</h2><p>一刀切开飞起来的瓜，别碰到胖胖。</p></div></a>
       <a href="#mines"><canvas aria-hidden="true"></canvas><div><h2>胖胖扫雷</h2><p>他们都在被窝里睡觉，小声一点。</p></div></a>
+      <a href="#merge"><canvas aria-hidden="true"></canvas><div><h2>合成大胖胖<small>联网</small></h2><p>让相同的猫球碰一碰，合出大胖胖。</p></div></a>
+      <a href="#run"><canvas aria-hidden="true"></canvas><div><h2>跑酷大胖胖<small>联网</small></h2><p>沿海边栈道追鱼干，跳路障，钻栏杆。</p></div></a>
+      <a href="#flap"><canvas aria-hidden="true"></canvas><div><h2>飞天大胖胖<small>联网</small></h2><p>点一下往上飞，穿过灯塔间的空隙。</p></div></a>
       <a href="#snake"><canvas aria-hidden="true"></canvas><div><h2>贪吃长胖胖</h2><p>闻着小鱼干越吃越长，别咬到自己的尾巴。</p></div></a>
       <a href="#merge2048"><canvas aria-hidden="true"></canvas><div><h2>2048 揣手胖</h2><p>垫子上滑一滑，从鱼干一路合出大胖胖。</p></div></a>
       <a href="#brick"><canvas aria-hidden="true"></canvas><div><h2>胖胖打砖块</h2><p>拿软肚皮弹起毛线球，撞开货架上的纸箱。</p></div></a>
@@ -66,6 +69,17 @@
       <img src="./assets/punpun-real.jpg" width="640" height="480" alt="趴在碎花被子上的英短乳白胖胖" loading="lazy" />
       <p><strong>领衔主演：胖胖</strong>胖胖是家里的英短乳白。最高分、贴纸和进度保存在当前浏览器里。不同网址的记录各自保存。</p>
     </footer>
+  </main>
+
+  <main id="online" hidden>
+    <nav class="site" aria-label="联网游戏">
+      <a href="#home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>回合集</a>
+      <h1 id="onlineName"></h1>
+      <a id="standalone" target="_blank" rel="noopener">单独打开 ↗</a>
+    </nav>
+    <div id="onlineStage">
+      <p id="onlineStatus" role="status"></p>
+    </div>
   </main>
 
   <main id="game" hidden>

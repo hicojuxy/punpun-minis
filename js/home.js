@@ -5,6 +5,7 @@ import { STICKERS, stats } from './stickers.js';
 import { isDark } from './theme.js';
 import { drawPunshaThumb } from './punsha-thumb.js';
 import { CARD_THUMBS, cardSeals } from './cards-home.js';
+import { drawMerge, drawBay } from './online-thumbs.js';
 
 function cat(g, k, rot, x, y, s, mood = 'sleep') {
   const cells = cellsOf(k, rot);
@@ -119,6 +120,8 @@ export function drawThumb(canvas, id) {
   const g = setup(canvas, w, h);
   const dark = isDark();
   if (CARD_THUMBS[id]) CARD_THUMBS[id](g, w, h, dark);
+  else if (id === 'merge') drawMerge(g, dark);
+  else if (id === 'run' || id === 'flap') drawBay(g, dark, id === 'flap');
   else if (id === 'blocks') {
     g.fillStyle = dark ? '#1d2420' : '#F6E3BF';
     g.fillRect(0, 0, w, h);

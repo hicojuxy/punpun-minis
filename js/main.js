@@ -26,23 +26,26 @@ import { VigilGame } from './vigil.js';
 const $ = (id) => document.getElementById(id);
 const SITE = { label: '返回主页', href: 'https://punpunmaau.com/' };
 const GAMES = {
-  blocks: { name: '俄罗斯胖胖块', make: BlocksGame, line: '长条猫往下掉，排满一行就挪走。', best: () => store.best('blocks.classic') && `经典最高 ${store.best('blocks.classic')} 分` },
-  slice: { name: '胖胖切西瓜', make: SliceGame, line: '一刀切开飞起来的瓜，别碰到胖胖。', best: () => store.best('slice.classic') && `经典最高 ${store.best('slice.classic')} 分` },
-  mines: { name: '胖胖扫雷', make: MinesGame, line: '他们都在被窝里睡觉，小声一点。', best: () => store.best('mines.small') && `小窝最快 ${clock(store.best('mines.small'), true)}` },
-  snake: { name: '贪吃长胖胖', make: SnakeGame, line: '闻着小鱼干越吃越长，别咬到自己的尾巴。', best: () => store.best('snake.classic') && `经典最高 ${store.best('snake.classic')} 分` },
-  merge2048: { name: '2048 揣手胖', make: Merge2048Game, line: '垫子上滑一滑，从鱼干一路合出大胖胖。', best: () => store.best('merge2048.classic') && `经典最高 ${store.best('merge2048.classic')} 分` },
-  brick: { name: '胖胖打砖块', make: BrickGame, line: '拿软肚皮弹起毛线球，撞开货架上的纸箱。', best: () => store.best('brick.classic') && `拆家最高 ${store.best('brick.classic')} 分` },
-  sokoban: { name: '胖胖推纸箱', make: SokobanGame, line: '把快递纸箱都推到晒得到太阳的地毯上。', best: () => store.best('sokoban.tour') && `已推完 ${store.best('sokoban.tour')} 关` },
-  whack: { name: '纸箱拍胖胖', make: WhackGame, line: '用逗猫棒轻点偷鱼干的小猫，别吵醒胖胖。', best: () => store.best('whack.classic') && `一分钟 ${store.best('whack.classic')} 分` },
-  bubble: { name: '胖胖泡泡龙', make: BubbleGame, line: '窗台瞄准弹射猫球，震落整串毛球进猫碗。', best: () => store.best('bubble.classic') && `清顶最高 ${store.best('bubble.classic')} 分` },
-  jump: { name: '胖胖跳猫爬架', make: JumpGame, line: '踩着踏板、软垫和扫地机一路跳上云端。', best: () => store.best('jump.classic') && `最高跳到 ${store.best('jump.classic')} 米` },
-  match: { name: '胖胖消消乐', make: MatchGame, line: '交换零食凑出激光逗猫棒与彩虹猫罐头。', best: () => (store.best('match.moves') || store.best('match.timed')) && `最高 ${Math.max(store.best('match.moves'), store.best('match.timed'))} 分` },
-  pinball: { name: '胖胖弹珠台', make: PinballGame, line: '拍动猫爪挡板撞肚皮，点亮鱼灯双球狂欢。', best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
-  gomoku: { name: '胖胖五子棋', make: GomokuGame, line: '乳白胖胖对阵芝麻黑猫，先连五只就赢。', best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
-  punsha: { name: '胖胖杀', make: PunshaGame, line: '一屋子猫藏着身份抢窝，出牌、猜人、找队友。', best: () => store.best('punsha') && `赢过 ${store.best('punsha')} 局` },
-  rush: { name: '胖胖争上游', make: RushGame, line: '四只猫抢着出牌，手里先空的就是上游。', best: () => store.best('rush.hard') && `老猫桌连赢 ${store.best('rush.hard')} 局` },
-  soli: { name: '胖胖接龙', make: SoliGame, line: '一个人慢慢理牌，每一副都保证收得完。', best: () => store.best('soli.one') && `翻一张最快 ${clock(store.best('soli.one'))}` },
-  vigil: { name: '胖胖守夜', make: VigilGame, line: '攒一副越接越顺的牌，守过八关到天亮。', best: () => store.best('vigil.night') && `最高 ${store.best('vigil.night')} 分` },
+  blocks: { name: '俄罗斯胖胖块', make: BlocksGame, best: () => store.best('blocks.classic') && `经典最高 ${store.best('blocks.classic')} 分` },
+  slice: { name: '胖胖切西瓜', make: SliceGame, best: () => store.best('slice.classic') && `经典最高 ${store.best('slice.classic')} 分` },
+  mines: { name: '胖胖扫雷', make: MinesGame, best: () => store.best('mines.small') && `小窝最快 ${clock(store.best('mines.small'), true)}` },
+  merge: { name: '合成大胖胖', url: 'https://merge.punpunmaau.com/' },
+  run: { name: '跑酷大胖胖', url: 'https://arcade.punpunmaau.com/?mode=run' },
+  flap: { name: '飞天大胖胖', url: 'https://arcade.punpunmaau.com/?mode=flap' },
+  snake: { name: '贪吃长胖胖', make: SnakeGame, best: () => store.best('snake.classic') && `经典最高 ${store.best('snake.classic')} 分` },
+  merge2048: { name: '2048 揣手胖', make: Merge2048Game, best: () => store.best('merge2048.classic') && `经典最高 ${store.best('merge2048.classic')} 分` },
+  brick: { name: '胖胖打砖块', make: BrickGame, best: () => store.best('brick.classic') && `拆家最高 ${store.best('brick.classic')} 分` },
+  sokoban: { name: '胖胖推纸箱', make: SokobanGame, best: () => store.best('sokoban.tour') && `已推完 ${store.best('sokoban.tour')} 关` },
+  whack: { name: '纸箱拍胖胖', make: WhackGame, best: () => store.best('whack.classic') && `一分钟 ${store.best('whack.classic')} 分` },
+  bubble: { name: '胖胖泡泡龙', make: BubbleGame, best: () => store.best('bubble.classic') && `清顶最高 ${store.best('bubble.classic')} 分` },
+  jump: { name: '胖胖跳猫爬架', make: JumpGame, best: () => store.best('jump.classic') && `最高跳到 ${store.best('jump.classic')} 米` },
+  match: { name: '胖胖消消乐', make: MatchGame, best: () => (store.best('match.moves') || store.best('match.timed')) && `最高 ${Math.max(store.best('match.moves'), store.best('match.timed'))} 分` },
+  pinball: { name: '胖胖弹珠台', make: PinballGame, best: () => store.best('pinball.classic') && `街机最高 ${store.best('pinball.classic')} 分` },
+  gomoku: { name: '胖胖五子棋', make: GomokuGame, best: () => { const b = [store.best('gomoku.punpun'), store.best('gomoku.blue'), store.best('gomoku.milk')].filter(Boolean); return b.length ? `最快 ${Math.min(...b)} 手胜` : ''; } },
+  punsha: { name: '胖胖杀', make: PunshaGame, best: () => store.best('punsha') && `赢过 ${store.best('punsha')} 局` },
+  rush: { name: '胖胖争上游', make: RushGame, best: () => store.best('rush.hard') && `老猫桌连赢 ${store.best('rush.hard')} 局` },
+  soli: { name: '胖胖接龙', make: SoliGame, best: () => store.best('soli.one') && `翻一张最快 ${clock(store.best('soli.one'))}` },
+  vigil: { name: '胖胖守夜', make: VigilGame, best: () => store.best('vigil.night') && `最高 ${store.best('vigil.night')} 分` },
 };
 
 const P = {
@@ -282,18 +285,55 @@ function leave() {
   if (game && (state === 'play' || state === 'pause')) game.keep();
   game?.quit?.();
   game = null;
+  $('onlineStage').querySelector('iframe')?.remove();
+  $('online').hidden = true;
   $('stage').innerHTML = '';
   $('panel').hidden = true;
 }
 
+// 联网游戏各自管理暂停、声音和存档。进入时才加载，离开时释放画面与声音。
+function loadOnline() {
+  const G = GAMES[id];
+  const stage = $('onlineStage');
+  if (!G?.url || stage.querySelector('iframe')) return;
+  const status = $('onlineStatus');
+  status.hidden = false;
+  if (!navigator.onLine) {
+    status.textContent = '这款游戏需要联网，连接后会自动打开。';
+    return;
+  }
+  status.textContent = `正在加载${G.name}…`;
+  const frame = document.createElement('iframe');
+  frame.title = G.name;
+  frame.allowFullscreen = true;
+  frame.src = G.url;
+  frame.onload = () => {
+    if (!frame.isConnected) return;
+    status.hidden = true;
+    frame.focus();
+  };
+  stage.append(frame);
+}
+window.addEventListener('online', loadOnline);
+
+let homeScroll = 0;
 function open(next) {
+  if (!id) homeScroll = window.scrollY;
   leave();
   id = next;
   const G = GAMES[id];
   document.title = `${G.name} · 胖胖小游戏`;
   document.body.classList.add('playing');
   $('home').hidden = true;
-  $('game').hidden = false;
+  $('game').hidden = !!G.url;
+  state = 'menu';
+  if (G.url) {
+    $('onlineName').textContent = G.name;
+    $('standalone').href = G.url;
+    $('online').hidden = false;
+    loadOnline();
+    return;
+  }
   $('game').dataset.id = id;
   $('gameName').textContent = G.name;
   const canvas = document.createElement('canvas');
@@ -302,7 +342,6 @@ function open(next) {
   canvas.setAttribute('aria-label', `${G.name}的画面`);
   $('stage').append(canvas);
   $('stage').className = id === 'mines' ? 'pan' : '';
-  state = 'menu';
   game = new G.make({ canvas, ui });
   ui.hud(game.hud());
   ui.pads(game.pads);
@@ -312,17 +351,36 @@ function open(next) {
   menu();
 }
 
+// 卡片顺序和介绍取自 HTML，按链接匹配封面与本机纪录。
+function drawCards() {
+  for (const card of $('games').querySelectorAll('a')) {
+    const key = card.hash.slice(1);
+    drawThumb(card.querySelector('canvas'), key);
+    const best = GAMES[key].best?.();
+    card.querySelector('strong')?.remove();
+    if (best) {
+      const record = document.createElement('strong');
+      record.textContent = best;
+      card.querySelector('div').append(record);
+    }
+  }
+}
+
 function home() {
+  const previous = id;
   leave();
   id = null;
   document.title = '胖胖小游戏';
   document.body.classList.remove('playing');
   $('game').hidden = true;
   $('home').hidden = false;
-  $('games').innerHTML = Object.entries(GAMES).map(([k, G]) => `<a href="#${k}"><canvas aria-hidden="true"></canvas><div><h2>${G.name}</h2><p>${G.line}</p>${G.best() ? `<strong>${G.best()}</strong>` : ''}</div></a>`).join('');
-  $('games').querySelectorAll('canvas').forEach((c, i) => drawThumb(c, Object.keys(GAMES)[i]));
+  drawCards();
   renderBook($('book'), $('bookCount'));
   drawPoster($('poster'));
+  if (previous) {
+    window.scrollTo(0, homeScroll);
+    $('games').querySelector(`a[href="#${previous}"]`)?.focus({ preventScroll: true });
+  }
 }
 
 function route() {
@@ -330,7 +388,7 @@ function route() {
   const [h, extra] = (location.hash.slice(1) || document.body.dataset.start || '').split('/');
   if (Object.prototype.hasOwnProperty.call(GAMES, h)) {
     if (h !== id) open(h);
-    if (extra) game.invite?.(extra);
+    if (extra) game?.invite?.(extra);
   } else home();
 }
 
@@ -374,7 +432,7 @@ document.querySelectorAll('.js-theme').forEach((b) => {
       b.blur();
     } else {
       drawPoster($('poster'));
-      $('games').querySelectorAll('canvas').forEach((c, i) => drawThumb(c, Object.keys(GAMES)[i]));
+      drawCards();
     }
   };
 });
@@ -473,7 +531,8 @@ let sized = 0;
 const onSize = () => {
   cancelAnimationFrame(sized);
   sized = requestAnimationFrame(() => {
-    if (!game) return drawPoster($('poster'));
+    if (!id) return drawPoster($('poster'));
+    if (!game) return;
     resetInput();
     layout();
   });

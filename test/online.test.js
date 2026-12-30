@@ -203,7 +203,6 @@ test('离开房间会告诉对面，房间也散了', async (t) => {
 
 test('服务重启后棋还在；放了一天以上的房间会清掉', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'hall-'));
-  t.after(() => rmSync(dir, { recursive: true }));
   const file = join(dir, 'a.db');
   const one = await serve({ file });
   const url = `${one.url.replace('http', 'ws')}/api/gomoku`;
@@ -219,6 +218,8 @@ test('服务重启后棋还在；放了一天以上的房间会清掉', async (t
   one.close();
 
   const { enter } = await start(t, { file });
+  // after 按注册顺序执行。Windows 需要先由 start 关闭 SQLite，再删除目录。
+  t.after(() => rmSync(dir, { recursive: true }));
   const back = enter({ t: 'join', room: code, key });
   await until(() => back.full, '重启后回来');
   assert.equal(back.core.moves.length, 2);

@@ -44,3 +44,26 @@ test('网页版和离线版都有返回个人主页的链接', () => {
   assert.ok(read('../js/main.js').includes(`href: '${site}'`));
   assert.ok(read('../lite/index.html').split('<script>')[1].includes(site));
 });
+
+test('两版合集都保留十七款本地游戏，三个联网入口分别直达合成、跑酷和飞天', () => {
+  const urls = {
+    merge: 'https://merge.punpunmaau.com/',
+    run: 'https://arcade.punpunmaau.com/?mode=run',
+    flap: 'https://arcade.punpunmaau.com/?mode=flap',
+  };
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const routes = [...read('../js/main.js').matchAll(/^  (\w+): \{ name: '([^']+)', (make|url): ([^,}]+)/gm)];
+  assert.equal(routes.filter(([, , , kind]) => kind === 'make').length, 17);
+  for (const page of ['../index.html', '../lite/index.html']) {
+    const html = read(page);
+    const cards = [...html.matchAll(/<a href="#(\w+)"><canvas[^>]*><\/canvas><div><h2>([^<]+)(<small>联网<\/small>)?<\/h2>/g)];
+    assert.equal(new Set(cards.map(([, id]) => id)).size, 20);
+    assert.deepEqual(cards.map(([, id, title, tag]) => [id, title, !!tag]),
+      routes.map(([, id, title, kind]) => [id, title, kind === 'url']));
+    assert.ok(!html.includes('<iframe'), '打开首页时不加载联网游戏');
+    for (const [id, url] of Object.entries(urls)) {
+      assert.equal(routes.find(([, key]) => key === id)[4].trim(), `'${url}'`);
+      if (page.includes('lite')) assert.ok(html.includes(url));
+    }
+  }
+});
