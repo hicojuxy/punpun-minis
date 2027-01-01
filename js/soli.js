@@ -37,7 +37,7 @@ export class SoliGame extends CardTable {
         go: () => this.start(saved.mode, saved),
       },
       help: [
-        ['怎么赢', '把四种花色各自从 A 收到 K，全部放进收牌区。'],
+        ['怎么赢', '把四种花色各自从 A 收到 K。剩下的牌能直接收完时，就会自动飞进收牌区。'],
         ['怎么接', '下面七列从大往小接，冷色和暖色交替：爪印、月亮是冷色，毛线、小鱼是暖色。空出来的列只能放 K。'],
         ['操作', '点一下牌，它会自己去最合适的地方；也可以按住拖过去。点牌堆翻牌，翻完再点一下就重新来。'],
         ['卡住了', '「提示」会从你现在的局面往后找路，亮出能赢的下一步；真走不通了会告诉你，用「悔一步」退回去，不限次数。'],
@@ -68,12 +68,12 @@ export class SoliGame extends CardTable {
     this.ui.hud(this.hud());
     this.ui.pads(this.pads);
     if (!saved) play('spread', 6);
+    else this.tryFinish();
     this.refresh();
   }
 
   pause() {
     this.cancelTouch();
-    this.auto = 0;
     this.keep();
   }
 
@@ -227,6 +227,7 @@ export class SoliGame extends CardTable {
     const ok = plan ? this.core.follow({ from: tidy(from), to: tidy(to) }) : this.core.move(from, to);
     if (!ok) return false;
     this.tip = null;
+    if (from.p !== 'found') this.tryFinish();
     return true;
   }
 
@@ -235,6 +236,7 @@ export class SoliGame extends CardTable {
     const ok = plan ? this.core.follow({ deal: true }) : this.core.deal();
     if (!ok) return this.say('牌堆已经空了');
     this.tip = null;
+    this.tryFinish();
   }
 
   act(pad, down) {
@@ -266,6 +268,15 @@ export class SoliGame extends CardTable {
     if (!h.sure && h.dead) return this.say('从这儿往后走不通了，建议悔几步');
     const what = h.deal ? (c.stock.length ? '翻牌堆' : '把牌堆重新来一遍') : `${cardName(c.lift(h.from)[0])}${h.to.p === 'found' ? ' 可以收了' : c.piles[h.to.i].length ? ` 接到${cardName(c.piles[h.to.i].at(-1))} 下面` : ' 放到空列'}`;
     this.say(h.sure ? what : `一时没找到能赢的路，先试试${what}`);
+  }
+
+  // 只在玩家走完一步或读档时检查，让「停下」和悔棋生效。
+  tryFinish() {
+    if (!this.core.planFinish()) return;
+    this.focus = null;
+    this.carry = null;
+    this.note = '';
+    this.auto = 0.35; // 等最后一次移牌落稳再逐张收
   }
 
   // 全部翻开以后照着找好的路一口气收完；还没翻开时只收稳赚不赔的

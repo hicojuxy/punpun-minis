@@ -165,6 +165,27 @@ export class Soli {
     return null;
   }
 
+  // 只试从列尾和翻牌区直接收牌。每次收走一张只会露出更多牌，不必回溯。
+  planFinish() {
+    if (this.stock.length || !this.open || this.won) return false;
+    const stacks = [...this.piles, this.waste].map(p => p.slice());
+    const found = this.found.slice();
+    const steps = [];
+    while (!found.every(n => n === 13)) {
+      const i = stacks.findIndex(p => {
+        const c = p.at(-1);
+        return c !== undefined && found[suitOf(c)] === rankOf(c) - 1;
+      });
+      if (i < 0) return false; // 还得挪牌或重新翻，留给玩家
+      const pile = stacks[i];
+      found[suitOf(pile.pop())]++;
+      const from = i === this.piles.length ? { p: 'waste' } : { p: 'pile', i, at: pile.length };
+      steps.push({ from, to: { p: 'found' } });
+    }
+    this.plan = { at: this.look(), steps };
+    return true;
+  }
+
   // 下一步：{ deal: true } 或 { from, to }，sure 表示这条路确实能走到全部收完
   hint(limit = 9000) {
     const at = this.look();

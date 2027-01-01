@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Dice, card, cardName, freshDeck, isWarm, rankOf, suitOf } from '../js/cards-core.js';
 import { Rush, POINTS, analyze, beats, power } from '../js/rush-core.js';
 import { Soli, dailySeed, solve } from '../js/soli-core.js';
+import { SoliGame } from '../js/soli.js';
 import { ONE, THREE } from '../js/soli-deals.js';
 import { FLOORS, FOES, MAX_HP, MODES as NIGHTS, TOYS, Vigil, isFuzz } from '../js/vigil-core.js';
 
@@ -181,6 +182,81 @@ test('接龙：只能冷暖交替往下接，空列只收 K，收牌区按顺序
   assert.equal(g.move(pile(3), pile(4)), true);
   assert.deepEqual(g.piles[4], [card(F, 13), card(P, 12)]);
   assert.equal(g.best({ p: 'pile', i: 4, at: 0 }), null, 'K 已经在列首，不来回搬');
+});
+
+function nearFinish(mode = 'one') {
+  const g = new Soli(mode, { seed: ONE[0] });
+  g.stock = [];
+  g.down.fill(0);
+  g.found.fill(10);
+  g.moves = 70;
+  g.piles = [0, 1, 2, 3].map(i => [card(i, 13), card(i ^ 1, 12), card(i, 11)]).concat([[], [], []]);
+  return g;
+}
+
+function table(g) {
+  const results = [];
+  const ui = { hud() {}, pads() {}, pad() {}, set() {}, result(r) { results.push(r); } };
+  const game = new SoliGame({ canvas: { addEventListener() {} }, ui });
+  game.arrange();
+  game.start(g.mode, Soli.restore(g.save()));
+  const advance = n => { for (let i = 0; i < n; i++) game.frame(0.02, !game.ending); };
+  return { game, advance, results };
+}
+
+test('接龙：最后一张暗牌翻开后逐张飞回收牌区，收齐只结算一次', () => {
+  const g = nearFinish();
+  g.down[0] = 1;
+  const { game, advance, results } = table(g);
+  advance(30);
+  assert.equal(game.core.moves, 70);
+  assert.equal(game.auto, 0);
+  game.go({ p: 'pile', i: 0, at: 2 }, { p: 'found' });
+  game.go({ p: 'pile', i: 1, at: 2 }, { p: 'found' });
+  game.go({ p: 'pile', i: 0, at: 1 }, { p: 'found' });
+  assert.ok(game.core.open);
+  advance(30);
+  assert.ok(game.core.moves > 73 && game.core.moves < 82);
+  assert.ok(game.fly.size > 0);
+  advance(200);
+  assert.deepEqual(game.core.found, [13, 13, 13, 13]);
+  assert.equal(game.core.hints, 0);
+  assert.equal(results.length, 1);
+  assert.ok(results[0].win);
+});
+
+test('接龙：读档自动收牌，点停后能悔棋和手动全收', () => {
+  const { game, advance } = table(nearFinish('daily'));
+  advance(30);
+  assert.ok(game.core.moves > 70);
+  game.act('gather', true);
+  const stopped = game.core.look();
+  advance(60);
+  assert.equal(game.core.look(), stopped);
+  game.act('undo', true);
+  advance(60);
+  assert.equal(game.auto, 0);
+  assert.equal(game.core.undos, 1);
+  game.key('KeyF', true);
+  advance(120);
+  assert.ok(game.core.won);
+});
+
+test('接龙：翻三张等牌堆翻完才自动收，还要重新翻的不会擅自移动', () => {
+  const g = nearFinish('three');
+  g.stock = g.piles[0].splice(1).reverse();
+  const { game, advance } = table(g);
+  advance(30);
+  assert.equal(game.core.moves, 70);
+  game.turnDeck();
+  advance(120);
+  assert.ok(game.core.won);
+
+  const blocked = nearFinish('three');
+  blocked.waste = [blocked.piles[0].pop(), blocked.piles[1].pop(), blocked.piles[1].pop()];
+  const other = table(blocked);
+  other.advance(90);
+  assert.equal(other.game.core.look(), blocked.look());
 });
 
 test('接龙：翻三张、重新翻、悔棋都原样回得去', () => {
