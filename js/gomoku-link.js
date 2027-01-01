@@ -108,7 +108,7 @@ export class Link {
 
 // 联机地址写在页面的 meta 里；没写就没有联机，写成 / 表示就连发页面的这台服务器
 export function gomokuURL() {
-  const base = document.querySelector('meta[name="gomoku-api"]')?.content;
+  const base = globalThis.document?.querySelector('meta[name="gomoku-api"]')?.content;
   if (!base) return '';
   const u = new URL('/api/gomoku', new URL(base, location.href));
   if (!u.protocol.startsWith('http')) return '';

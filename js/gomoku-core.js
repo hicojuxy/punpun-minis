@@ -1,16 +1,13 @@
 // 胖胖五子棋核心棋盘与战术 AI：纯逻辑无 DOM/Canvas，支持注入 rng 在 Node 中确定性测试
-export const SIZE = 13;
+export const SIZE = 26;
+const MID = (SIZE - 1) / 2;
+export const CENTER = Math.floor(MID); // 偶数路取中央四点中靠左上的一点作为初始准星
 export const EMPTY = 0;
 export const PUNPUN = 1; // 先手：乳白胖胖
 export const SESAME = 2; // 后手：芝麻黑猫
 
-export const STAR_POINTS = [
-  [3, 3],
-  [9, 3],
-  [6, 6],
-  [3, 9],
-  [9, 9],
-];
+const stars = [5, 10, SIZE - 11, SIZE - 6];
+export const STAR_POINTS = stars.flatMap(x => stars.map(y => [x, y]));
 
 export const MODES = {
   milk: { name: '陪小奶猫下', desc: '奶猫爱扑蝴蝶，偶尔会看漏一步，轻松上手。', ai: 'milk', coat: 'milk' },
@@ -151,7 +148,8 @@ function combinedCellScore(board, x, y, me, defenseWeight = 1.0, spotEnemyForks 
   if (att.fives >= 1) return 20_000_000;
 
   const def = analyzePoint(board, x, y, opp);
-  const center = (36 - ((x - 6) * (x - 6) + (y - 6) * (y - 6))) * 14;
+  // 按到棋盘中心的相对距离计分，扩大棋盘后边线附近的棋型仍然重要。
+  const center = 504 * (1 - ((x - MID) ** 2 + (y - MID) ** 2) / MID ** 2);
   const attVal = offensiveValue(att);
 
   // 对手已有四子（一步成五）必堵
@@ -313,7 +311,7 @@ export class Gomoku {
 
   // 收集已有棋子切比雪夫距离 <= 2 内的候选空交叉点
   candidates(radius = 2) {
-    if (this.moves.length === 0) return [[6, 6]];
+    if (this.moves.length === 0) return [[CENTER, CENTER]];
     const seen = new Uint8Array(SIZE * SIZE);
     const list = [];
     for (const [mx, my] of this.moves) {
@@ -352,8 +350,8 @@ export class Gomoku {
 
   chooseMove(level = 'punpun', me = this.turn) {
     if (this.over) return null;
-    if (this.moves.length === 0) return { x: 6, y: 6 };
-    // 第二手若天元已被占，在天元周围一圈落子更自然多变
+    if (this.moves.length === 0) return { x: CENTER, y: CENTER };
+    // 第二手在首子周围一圈落子
     if (this.moves.length === 1 && level !== 'punpun') {
       const [fx, fy] = this.moves[0];
       const around = [];
@@ -362,7 +360,7 @@ export class Gomoku {
           if (!dx && !dy) continue;
           const nx = fx + dx;
           const ny = fy + dy;
-          if (this.inBounds(nx, ny) && Math.abs(nx - 6) <= 4 && Math.abs(ny - 6) <= 4) around.push({ x: nx, y: ny });
+          if (this.inBounds(nx, ny)) around.push({ x: nx, y: ny });
         }
       }
       if (around.length) return around[Math.floor(this.rng() * around.length)];
@@ -528,7 +526,7 @@ export class Gomoku {
   }
 
   hint() {
-    if (this.over) return null;
+    if (!this.isAI || this.over || this.turn !== PUNPUN) return null;
     const choice = this.chooseMove('punpun', this.turn);
     if (!choice) return null;
     this.hints++;

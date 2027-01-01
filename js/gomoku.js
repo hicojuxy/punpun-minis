@@ -1,5 +1,5 @@
 // 胖胖五子棋：榧木棋盘、圆滚滚猫团子棋子、防误触瞄准光标与表情联动。规则与 AI 在 gomoku-core.js
-import { Gomoku, MODES, SIZE, EMPTY, PUNPUN, SESAME, STAR_POINTS } from './gomoku-core.js';
+import { Gomoku, MODES, SIZE, CENTER, EMPTY, PUNPUN, SESAME, STAR_POINTS } from './gomoku-core.js';
 import { INK, COATS, drawHead, drawPaw, rr, sprite, text } from './art.js';
 import { play, buzz } from './audio.js';
 import { store } from './store.js';
@@ -14,13 +14,13 @@ import { Room } from './gomoku-room.js';
 const VIEW_W = 428;
 const VIEW_H = 504;
 const CELL = 31;
-const SPAN = (SIZE - 1) * CELL; // 372
+const SPAN = (SIZE - 1) * CELL;
 const BOARD_PAD = 20;
-const BOARD_W = SPAN + BOARD_PAD * 2; // 412
-const BOARD_X = (VIEW_W - BOARD_W) / 2; // 8
+const SIDE = SPAN + BOARD_PAD * 2;
+const BOARD_X = 8;
+const BOARD_W = VIEW_W - BOARD_X * 2;
 const BOARD_Y = 82;
-const GRID_X = BOARD_X + BOARD_PAD; // 28
-const GRID_Y = BOARD_Y + BOARD_PAD; // 102
+const FIT = BOARD_W / SIDE;
 
 // 联机的座位钥匙：这一页自己的放 sessionStorage，刷新还在；另存一份，关掉页面后能从菜单回去
 const SEAT = 'punpun_gomoku_seat';
@@ -60,14 +60,15 @@ export class GomokuGame {
     this.cache = new Map();
     this.bg = null;
     this.pops = new Map();
-    this.aim = { x: 6, y: 6, active: false };
+    this.aim = { x: CENTER, y: CENTER, active: false };
     this.hover = null;
     this.aiWait = 0;
     this.aiPulse = 0;
     this.threatened = false;
     this.clock = 0;
     this.ending = 0;
-    this.cellCss = CELL;
+    this.scale = FIT;
+    this.panX = this.panY = 0;
     this.padFlags = '';
     this.core = new Gomoku('blue');
     this.room = null; // 联机时的房间
@@ -78,8 +79,8 @@ export class GomokuGame {
   }
 
   seedDemo() {
-    for (const [x, y] of [[6, 6], [7, 6], [6, 5], [6, 7], [5, 6], [7, 5]]) {
-      this.core.place(x, y);
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, -1], [0, 1], [-1, 0], [1, -1]]) {
+      this.core.place(CENTER + dx, CENTER + dy);
     }
     this.core.takeEvents();
   }
@@ -88,7 +89,7 @@ export class GomokuGame {
     const saved = Gomoku.restore(store.get('gomoku.save'));
     return {
       title: '胖胖五子棋',
-      lead: '乳白胖胖先手，芝麻黑猫后手。横、竖、斜任意连成五只猫团子就赢啦！',
+      lead: `${SIZE}×${SIZE} 棋盘，乳白胖胖先手。横、竖、斜连成五只猫就赢啦！`,
       modes: Object.entries(MODES).filter(([id]) => id !== 'net' || this.url).map(([id, m]) => {
         if (id === 'net') return { id, ...m, open: () => this.lobby() };
         const b = store.best(`gomoku.${id}`);
@@ -101,9 +102,11 @@ export class GomokuGame {
       help: [
         ['手机防误触', '触屏点一下空交叉点会挪动金色猫爪准星，再点同一点（或点下方「落子」按钮）才正式放猫，绝不手滑下错。'],
         ['电脑鼠标', '鼠标移到交叉点会预览半透明猫团子，单击直接落子。'],
-        ['键盘操作', '方向键或 WASD 移动准星，空格或回车落子，Z 悔一步，H 支一招，P 暂停。'],
-        ...(this.url ? [['和朋友联机', '一个人开房间，把六位房间号或链接发给另一个人就能下。第一局开房间的先手，之后每局对调。掉线了会自己连回来，棋还在。联机不能悔棋和支招。']] : []),
-        ['悔棋与支招', '下错了可点「悔一步」撤回上一轮；拿不准时点「支一招」，大胖胖会帮你标出好位置。'],
+        ['放大棋盘', '点「放大」看清局部，拖动查看四周，点「全盘」回到整张棋盘。'],
+        ['键盘操作', '方向键或 WASD 移动准星，空格或回车落子，P 暂停。'],
+        ...(this.url ? [['和朋友联机', '开房后把六位房间号或链接发给朋友。每局对调先手，掉线后自动重连。联机不能悔棋。']] : []),
+        ...(!this.room ? [['悔一步', '按 Z 或点「悔一步」，人机撤回一轮，同屏撤回一子。']] : []),
+        ...(this.core.isAI && !this.room ? [['人机对局', '和电脑下棋时，按 H 或点「支一招」可以查看推荐落点。']] : []),
       ],
     };
   }
@@ -111,14 +114,13 @@ export class GomokuGame {
   hud = () => [['turn', '当前'], ['moves', '手数'], ['time', '用时'], ['best', this.room ? '比分' : '最快']];
 
   get pads() {
-    return this.room ? this.allPads.slice(0, 1) : this.allPads;
+    return [
+      { id: 'fire', label: '落子', icon: 'paw', main: true },
+      { id: 'zoom', label: '放大', icon: 'plus' },
+      ...(!this.room && this.core.mode !== 'net' ? [{ id: 'undo', label: '悔一步', icon: 'undo' }] : []),
+      ...(this.core.isAI && !this.room ? [{ id: 'hint', label: '支一招', icon: 'hint' }] : []),
+    ];
   }
-
-  allPads = [
-    { id: 'fire', label: '落子', icon: 'paw', main: true },
-    { id: 'undo', label: '悔一步', icon: 'undo' },
-    { id: 'hint', label: '支一招', icon: 'hint' },
-  ];
 
   // ---------- 联机 ----------
 
@@ -306,7 +308,10 @@ export class GomokuGame {
     this.aiPulse = 0;
     this.padFlags = '';
     const last = this.core.lastMove();
-    this.aim = { x: last ? last[0] : 6, y: last ? last[1] : 6, active: !this.core.moves.length };
+    this.aim = { x: last?.[0] ?? CENTER, y: last?.[1] ?? CENTER, active: false };
+    this.scale = FIT;
+    this.panX = this.panY = 0;
+    this.bg = null;
     this.aiWait = this.core.isAI && this.core.turn === SESAME && !this.core.over ? 0.28 : 0;
     this.updateThreatMood();
     this.ui.hud(this.hud());
@@ -326,11 +331,10 @@ export class GomokuGame {
   }
 
   layout(aw, ah, dpr) {
-    const k = Math.min(aw / VIEW_W, ah / VIEW_H, 1.55);
+    const k = Math.min(aw / VIEW_W, ah / VIEW_H, 2.2);
     this.canvas.style.width = `${Math.floor(VIEW_W * k)}px`;
     this.canvas.style.height = `${Math.floor(VIEW_H * k)}px`;
     this.css = k;
-    this.cellCss = CELL * k;
     this.k = k * dpr;
     this.canvas.width = Math.round(VIEW_W * this.k);
     this.canvas.height = Math.round(VIEW_H * this.k);
@@ -347,17 +351,47 @@ export class GomokuGame {
   }
 
   coordAt(px, py) {
-    const x = Math.round((px - GRID_X) / CELL);
-    const y = Math.round((py - GRID_Y) / CELL);
-    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return null;
-    const gx = GRID_X + x * CELL;
-    const gy = GRID_Y + y * CELL;
-    if (Math.hypot(px - gx, py - gy) > CELL * 0.68) return null;
+    if (px < BOARD_X || px > BOARD_X + BOARD_W || py < BOARD_Y || py > BOARD_Y + BOARD_W) return null;
+    const x = Math.round(((px - BOARD_X + this.panX) / this.scale - BOARD_PAD) / CELL);
+    const y = Math.round(((py - BOARD_Y + this.panY) / this.scale - BOARD_PAD) / CELL);
+    if (!this.core.inBounds(x, y)) return null;
     return { x, y };
   }
 
   pixelOf(x, y) {
-    return [GRID_X + x * CELL, GRID_Y + y * CELL];
+    return [
+      BOARD_X + (BOARD_PAD + x * CELL) * this.scale - this.panX,
+      BOARD_Y + (BOARD_PAD + y * CELL) * this.scale - this.panY,
+    ];
+  }
+
+  pan(x, y) {
+    const limit = Math.max(0, SIDE * this.scale - BOARD_W);
+    this.panX = clamp(x, 0, limit);
+    this.panY = clamp(y, 0, limit);
+  }
+
+  reveal(x, y, center = false) {
+    if (this.scale === FIT) return;
+    const [px, py] = this.pixelOf(x, y);
+    const margin = center ? BOARD_W / 2 : CELL * 1.5;
+    const shift = v => v - clamp(v, margin, BOARD_W - margin);
+    this.pan(this.panX + shift(px - BOARD_X), this.panY + shift(py - BOARD_Y));
+  }
+
+  toggleZoom() {
+    this.cancelTouch();
+    const zoom = this.scale === FIT;
+    this.scale = zoom ? FIT * 2 : FIT;
+    this.pan(0, 0);
+    if (zoom) {
+      const last = this.core.lastMove();
+      if (this.aim.active || !last) this.reveal(this.aim.x, this.aim.y, true);
+      else this.reveal(last[0], last[1], true);
+    }
+    this.bg = null;
+    this.cache.clear();
+    this.ui.pad('zoom', { label: zoom ? '全盘' : '放大', icon: zoom ? 'minus' : 'plus', on: zoom });
   }
 
   commitMove(x, y) {
@@ -378,14 +412,11 @@ export class GomokuGame {
 
   act(id, down = true) {
     if (!down || this.core.over) return;
-    const c = this.core;
+    if (id === 'zoom') return this.toggleZoom();
     if (id === 'fire') {
       if (!this.canHumanAct()) return;
-      if (!this.aim.active && c.at(this.aim.x, this.aim.y) !== EMPTY) {
-        const sug = c.chooseMove('milk', c.turn) || { x: 6, y: 6 };
-        this.aim = { x: sug.x, y: sug.y, active: true };
-        play('move');
-        this.ui.say(`准星移到第 ${sug.y + 1} 行第 ${sug.x + 1} 列，再按一次落子`);
+      if (!this.aim.active) {
+        this.ui.say('请先选一个空位再落子');
         return;
       }
       this.commitMove(this.aim.x, this.aim.y);
@@ -411,7 +442,8 @@ export class GomokuGame {
     }
     play('unflag');
     const last = c.lastMove();
-    this.aim = { x: last ? last[0] : 6, y: last ? last[1] : 6, active: false };
+    this.aim = { x: last?.[0] ?? CENTER, y: last?.[1] ?? CENTER, active: false };
+    this.reveal(this.aim.x, this.aim.y);
     this.updateThreatMood();
     this.keep();
     this.refresh();
@@ -420,11 +452,12 @@ export class GomokuGame {
 
   doHint() {
     const c = this.core;
-    if (this.room || !this.canHumanAct()) return;
+    if (!c.isAI || this.room || !this.canHumanAct()) return;
     const h = c.hint();
     if (!h) return;
     play('flag');
     this.aim = { x: h.x, y: h.y, active: true };
+    this.reveal(h.x, h.y);
     const [px, py] = this.pixelOf(h.x, h.y);
     this.fx.burst(px, py, '#FFD670', 10, 110);
     this.ui.say(`胖胖建议下在第 ${h.y + 1} 行第 ${h.x + 1} 列，点落子即可放下`);
@@ -443,6 +476,7 @@ export class GomokuGame {
       KeyS: [0, 1],
     }[code];
 
+    if (code === 'KeyH' && (!this.core.isAI || this.room)) return false;
     if (!step && !['Space', 'Enter', 'KeyZ', 'KeyH'].includes(code)) return false;
     if (!down) return true;
     if (code === 'KeyZ') {
@@ -458,6 +492,7 @@ export class GomokuGame {
       this.aim.x = clamp(this.aim.x + step[0], 0, SIZE - 1);
       this.aim.y = clamp(this.aim.y + step[1], 0, SIZE - 1);
       this.aim.active = true;
+      this.reveal(this.aim.x, this.aim.y);
       play('move');
       const v = this.core.at(this.aim.x, this.aim.y);
       const desc = v === EMPTY ? '空位' : v === PUNPUN ? '乳白胖胖' : '芝麻黑猫';
@@ -477,7 +512,19 @@ export class GomokuGame {
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.ui.running() || e.pointerType !== 'mouse') return;
+      if (!this.ui.running()) return;
+      if (downPt?.id === e.pointerId) {
+        const dx = e.clientX - downPt.sx;
+        const dy = e.clientY - downPt.sy;
+        if (Math.hypot(dx, dy) > 6) downPt.drag = true;
+        if (downPt.drag && this.scale !== FIT) {
+          this.pan(downPt.left - dx / this.css, downPt.top - dy / this.css);
+          this.hover = null;
+          this.aim.active = false;
+        }
+        return;
+      }
+      if (e.pointerType !== 'mouse') return;
       const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
       this.hover = this.coordAt(px, py);
     });
@@ -487,11 +534,12 @@ export class GomokuGame {
     });
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.ui.running() || e.button !== 0 || !this.canHumanAct()) return;
+      if (!this.ui.running() || e.button !== 0 || downPt) return;
       const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
       const cell = this.coordAt(px, py);
-      if (!cell) return;
-      downPt = { id: e.pointerId, x: cell.x, y: cell.y, sx: e.clientX, sy: e.clientY, type: e.pointerType };
+      if (!cell || (!this.canHumanAct() && this.scale === FIT)) return;
+      downPt = { id: e.pointerId, ...cell, sx: e.clientX, sy: e.clientY, type: e.pointerType,
+        left: this.panX, top: this.panY, mayPlace: this.canHumanAct() };
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
@@ -501,14 +549,13 @@ export class GomokuGame {
       if (!downPt || downPt.id !== e.pointerId) return;
       const q = downPt;
       downPt = null;
-      if (!this.ui.running() || !this.canHumanAct()) return;
-      if (Math.hypot(e.clientX - q.sx, e.clientY - q.sy) > 14) return;
+      if (q.drag || !q.mayPlace || !this.ui.running() || !this.canHumanAct()) return;
+      if (Math.hypot(e.clientX - q.sx, e.clientY - q.sy) > 6) return;
       const [px, py] = canvasPoint(this.canvas, e, VIEW_W, VIEW_H);
       const cell = this.coordAt(px, py);
       if (!cell || cell.x !== q.x || cell.y !== q.y) return;
 
-      const twoStep = q.type !== 'mouse' || this.cellCss < 32;
-      if (!twoStep) {
+      if (q.type === 'mouse') {
         this.commitMove(cell.x, cell.y);
         return;
       }
@@ -537,7 +584,7 @@ export class GomokuGame {
 
   updateThreatMood() {
     const c = this.core;
-    this.threatened = !c.over && c.hasUrgentThreat(PUNPUN);
+    this.threatened = c.isAI && !c.over && c.hasUrgentThreat(PUNPUN);
   }
 
   frame(dt, running) {
@@ -569,6 +616,10 @@ export class GomokuGame {
     const c = this.core;
     for (const e of events) {
       if (e.t === 'place') {
+        if (e.who !== (this.room?.me ?? PUNPUN) && (this.room || c.isAI)) {
+          this.aim = { x: e.x, y: e.y, active: false };
+          this.reveal(e.x, e.y);
+        }
         play('stone');
         buzz(8);
         this.pops.set(e.y * SIZE + e.x, 0);
@@ -605,13 +656,13 @@ export class GomokuGame {
     const c = this.core;
     const canUndo = !c.over && !(c.isAI && this.aiWait > 0) && (c.isAI ? c.moves.length >= (c.turn === SESAME ? 1 : 2) : c.moves.length >= 1);
     const canAct = this.canHumanAct();
-    const aimReady = canAct && c.at(this.aim.x, this.aim.y) === EMPTY;
+    const aimReady = canAct && this.aim.active && c.at(this.aim.x, this.aim.y) === EMPTY;
     const flags = `${canUndo}/${canAct}/${aimReady}`;
     if (flags !== this.padFlags) {
       this.padFlags = flags;
       this.ui.pad('undo', { off: !canUndo });
-      this.ui.pad('hint', { off: !canAct });
-      this.ui.pad('fire', { off: !canAct, on: aimReady && this.aim.active });
+      if (c.isAI) this.ui.pad('hint', { off: !canAct });
+      this.ui.pad('fire', { off: !aimReady, on: aimReady });
     }
 
     const turnName = this.room
@@ -673,7 +724,7 @@ export class GomokuGame {
         ['胜方手数', c.draw ? '平局' : `${c.movesOf(c.winner)} 手`],
         ['总手数', `${c.moves.length} 手`],
         ['对局用时', clock(c.time, true)],
-        ['支招 / 悔棋', `${c.hints} / ${c.undos} 次`],
+        c.isAI ? ['支招 / 悔棋', `${c.hints} / ${c.undos} 次`] : ['悔棋', `${c.undos} 次`],
       ],
       stickers: got,
       again: () => this.start(c.mode),
@@ -686,7 +737,7 @@ export class GomokuGame {
       const coat = who === PUNPUN ? 'punpun' : 'sesame';
       this.cache.set(
         key,
-        sprite(36, 36, this.k, (g) => {
+        sprite(36, 36, Math.max(1, this.k * this.scale), (g) => {
           // 棋子投影
           g.beginPath();
           g.arc(1, 2.2, 13.6, 0, Math.PI * 2);
@@ -715,71 +766,50 @@ export class GomokuGame {
 
   paintBg() {
     const dark = isDark();
-    const edge = dark ? '#080d0b' : INK;
-    this.bg = sprite(VIEW_W, VIEW_H, this.k, (g) => {
-      g.translate(-VIEW_W / 2, -VIEW_H / 2);
-
-      // 顶部状态席桌面底色
-      g.fillStyle = dark ? '#161f1c' : '#F6EFE0';
-      g.fillRect(0, 0, VIEW_W, VIEW_H);
-
-      // 榧木棋盘外框硬阴影
-      rr(g, BOARD_X + 2, BOARD_Y + 4, BOARD_W, BOARD_W, 14);
-      g.fillStyle = dark ? 'rgba(0,0,0,.45)' : 'rgba(30,42,36,.22)';
-      g.fill();
-
-      // 榧木棋盘主体（日间温润金榧木，夜间护眼深胡桃暖木）
-      rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
-      const wood = g.createLinearGradient(BOARD_X, BOARD_Y, BOARD_X + BOARD_W, BOARD_Y + BOARD_W);
+    // 缓存整张木纹与网格，拖动时只改变取景位置。
+    this.bg = sprite(SIDE, SIDE, this.k * this.scale, (g) => {
+      g.translate(-SIDE / 2, -SIDE / 2);
+      const wood = g.createLinearGradient(0, 0, SIDE, SIDE);
       wood.addColorStop(0, dark ? '#3e2f21' : '#ECC68E');
       wood.addColorStop(0.5, dark ? '#35271b' : '#E2B679');
       wood.addColorStop(1, dark ? '#2c2016' : '#D1A061');
       g.fillStyle = wood;
-      g.fill();
+      g.fillRect(0, 0, SIDE, SIDE);
 
       // 细腻木纹
-      g.save();
-      g.clip();
       g.strokeStyle = dark ? 'rgba(15,10,6,.26)' : 'rgba(130,78,30,.12)';
       g.lineWidth = 2;
-      for (let i = 0; i < 16; i++) {
-        const y = BOARD_Y + 14 + i * 26;
+      for (let i = 0; i * 26 < SIDE; i++) {
+        const y = 14 + i * 26;
         g.beginPath();
-        g.moveTo(BOARD_X, y);
-        g.quadraticCurveTo(VIEW_W * 0.5, y + (i % 2 ? 6 : -6), BOARD_X + BOARD_W, y);
+        g.moveTo(0, y);
+        g.quadraticCurveTo(SIDE / 2, y + (i % 2 ? 6 : -6), SIDE, y);
         g.stroke();
       }
-      g.restore();
 
-      rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
-      g.strokeStyle = edge;
-      g.lineWidth = 3;
-      g.stroke();
-
-      // 13×13 经纬网格线
+      g.translate(BOARD_PAD, BOARD_PAD);
       const lineCol = dark ? 'rgba(238,220,190,.42)' : 'rgba(48,32,16,.68)';
       g.strokeStyle = lineCol;
-      g.lineWidth = 1.4;
+      g.lineWidth = Math.max(1.4, 1 / (this.k * this.scale));
       g.beginPath();
       for (let i = 0; i < SIZE; i++) {
         const p = i * CELL;
-        g.moveTo(GRID_X + p, GRID_Y);
-        g.lineTo(GRID_X + p, GRID_Y + SPAN);
-        g.moveTo(GRID_X, GRID_Y + p);
-        g.lineTo(GRID_X + SPAN, GRID_Y + p);
+        g.moveTo(p, 0);
+        g.lineTo(p, SPAN);
+        g.moveTo(0, p);
+        g.lineTo(SPAN, p);
       }
       g.stroke();
 
       // 外围加粗框线更有传统棋盘质感
       g.strokeStyle = dark ? 'rgba(245,228,198,.62)' : 'rgba(48,32,16,.88)';
       g.lineWidth = 2.2;
-      g.strokeRect(GRID_X, GRID_Y, SPAN, SPAN);
+      g.strokeRect(0, 0, SPAN, SPAN);
 
-      // 五颗星位（天元 + 四角星）
       g.fillStyle = dark ? '#EAD4AE' : '#3A2613';
       for (const [sx, sy] of STAR_POINTS) {
         g.beginPath();
-        g.arc(GRID_X + sx * CELL, GRID_Y + sy * CELL, sx === 6 && sy === 6 ? 4.2 : 3.4, 0, Math.PI * 2);
+        g.arc(sx * CELL, sy * CELL, 3.8, 0, Math.PI * 2);
         g.fill();
       }
     });
@@ -877,13 +907,22 @@ export class GomokuGame {
     const c = this.core;
     const dark = isDark();
 
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(this.bg, 0, 0);
+    const scale = this.scale;
+    g.setTransform(this.k, 0, 0, this.k, 0, 0);
+    g.fillStyle = dark ? '#161f1c' : '#F6EFE0';
+    g.fillRect(0, 0, VIEW_W, VIEW_H);
 
     const [sx, sy] = this.fx.offset(this.ui.calm);
     g.setTransform(this.k, 0, 0, this.k, sx * this.k, sy * this.k);
 
     this.drawBanner(g);
+    rr(g, BOARD_X + 2, BOARD_Y + 4, BOARD_W, BOARD_W, 14);
+    g.fillStyle = dark ? 'rgba(0,0,0,.45)' : 'rgba(30,42,36,.22)';
+    g.fill();
+    g.save();
+    rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
+    g.clip();
+    g.drawImage(this.bg, BOARD_X - this.panX, BOARD_Y - this.panY, SIDE * scale, SIDE * scale);
 
     const winSet = new Set(c.winLine.map(([x, y]) => y * SIZE + x));
 
@@ -897,21 +936,21 @@ export class GomokuGame {
       g.lineTo(x1, y1);
       g.lineCap = 'round';
       g.strokeStyle = 'rgba(255,214,112,.55)';
-      g.lineWidth = 18;
+      g.lineWidth = 18 * scale;
       g.stroke();
       g.strokeStyle = '#FFD670';
-      g.lineWidth = 6;
+      g.lineWidth = 6 * scale;
       g.stroke();
       g.restore();
     }
 
     // 2. 支一招推荐点位闪烁鱼光环
-    if (c.lastHint && !c.over && c.at(c.lastHint.x, c.lastHint.y) === EMPTY) {
+    if (c.isAI && c.lastHint && !c.over && c.at(c.lastHint.x, c.lastHint.y) === EMPTY) {
       const [hx, hy] = this.pixelOf(c.lastHint.x, c.lastHint.y);
       const pulse = this.ui.calm ? 1 : 0.88 + Math.sin(this.clock * 6) * 0.14;
       g.save();
       g.translate(hx, hy);
-      g.scale(pulse, pulse);
+      g.scale(pulse * scale, pulse * scale);
       g.beginPath();
       g.arc(0, 0, 15, 0, Math.PI * 2);
       g.fillStyle = dark ? 'rgba(143,217,198,.26)' : 'rgba(110,196,183,.32)';
@@ -928,7 +967,9 @@ export class GomokuGame {
       const [hx, hy] = this.pixelOf(this.hover.x, this.hover.y);
       g.save();
       g.globalAlpha = 0.48;
-      g.drawImage(this.stoneSprite(c.turn, 'open'), hx - 18, hy - 18, 36, 36);
+      g.translate(hx, hy);
+      g.scale(scale, scale);
+      g.drawImage(this.stoneSprite(c.turn, 'open'), -18, -18, 36, 36);
       g.restore();
     }
 
@@ -943,11 +984,11 @@ export class GomokuGame {
         const isWin = winSet.has(idx);
         const mood = isWin ? 'happy' : c.over && c.winner && c.winner !== who ? 'shock' : 'open';
         const popT = this.pops.get(idx);
-        const scale = popT !== undefined && !this.ui.calm ? 0.72 + Math.sin(Math.min(1, popT / 0.24) * Math.PI * 0.75) * 0.36 : 1;
+        const pop = popT !== undefined && !this.ui.calm ? 0.72 + Math.sin(Math.min(1, popT / 0.24) * Math.PI * 0.75) * 0.36 : 1;
 
         g.save();
         g.translate(px, py);
-        if (scale !== 1) g.scale(scale, scale);
+        g.scale(scale * pop, scale * pop);
 
         if (isWin) {
           g.beginPath();
@@ -999,6 +1040,7 @@ export class GomokuGame {
       const breath = this.ui.calm ? 0 : Math.sin(this.clock * 7) * 1.5;
       g.save();
       g.translate(ax, ay);
+      g.scale(scale, scale);
       if (empty) {
         g.globalAlpha = 0.38;
         g.drawImage(this.stoneSprite(c.turn, 'open'), -18, -18, 36, 36);
@@ -1018,6 +1060,11 @@ export class GomokuGame {
     }
 
     this.fx.draw(g, BOARD_X + 10, BOARD_X + BOARD_W - 10);
+    g.restore();
+    rr(g, BOARD_X, BOARD_Y, BOARD_W, BOARD_W, 14);
+    g.strokeStyle = dark ? '#080d0b' : INK;
+    g.lineWidth = 3;
+    g.stroke();
   }
 
   aimCorners(g, b, len) {

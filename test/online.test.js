@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '../server/node.js';
 import { Room } from '../js/gomoku-room.js';
-import { PUNPUN, SESAME } from '../js/gomoku-core.js';
+import { PUNPUN, SESAME, SIZE } from '../js/gomoku-core.js';
 
 const until = async (ok, what) => {
   for (let i = 0; i < 400; i++) {
@@ -56,6 +56,19 @@ async function play(a, b, list) {
 }
 const WIN = [[2, 6], [2, 1], [3, 6], [3, 1], [4, 6], [4, 1], [5, 6], [5, 1], [6, 6]];
 
+test('联机双方在新棋盘右下角连五，棋谱与比分一致', async (t) => {
+  const { pair } = await start(t);
+  const [a, b] = await pair();
+  await play(a, b, [[25, 25], [13, 13], [24, 24], [14, 13], [23, 23], [15, 13], [22, 22], [16, 13], [21, 21]]);
+  same(a, b);
+  for (const p of [a, b]) {
+    assert.equal(p.core.winner, PUNPUN);
+    assert.equal(p.core.at(25, 25), PUNPUN);
+    assert.deepEqual(p.wins, [1, 0]);
+    assert.equal(p.core.hint(), null);
+  }
+});
+
 test('两个客户端完整下一局：轮流落子、判胜负、再来一局先后手对调', async (t) => {
   const { pair } = await start(t);
   const [a, b] = await pair();
@@ -101,7 +114,8 @@ test('不合规矩的一手服务器不认：抢着下、占了的格子、棋�
     return p.got.at(-1).moves;
   };
   assert.deepEqual(await bad(b, {}), []);
-  await bad(a, { x: 13 });
+  await bad(a, { x: SIZE });
+  await bad(a, { y: SIZE });
   await bad(a, { x: 1.5 });
   await bad(a, { x: '3' });
   await bad(a, { round: 2 });

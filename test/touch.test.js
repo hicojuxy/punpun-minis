@@ -4,6 +4,8 @@ import { canvasPoint, scrollAnchor, scrollOffset } from '../js/touch.js';
 import { BlocksGame } from '../js/blocks.js';
 import { SliceGame } from '../js/slice.js';
 import { MinesGame } from '../js/mines.js';
+import { GomokuGame } from '../js/gomoku.js';
+import { SIZE } from '../js/gomoku-core.js';
 
 function setup(Game) {
   const handlers = {};
@@ -25,6 +27,50 @@ test('边框内侧是坐标原点，手机缩放后仍能点到格子中心', ()
   const { canvas } = setup(BlocksGame);
   assert.deepEqual(canvasPoint(canvas, { clientX: 23, clientY: 83 }, 420, 620), [0, 0]);
   assert.deepEqual(canvasPoint(canvas, { clientX: 173, clientY: 283 }, 420, 620), [210, 310]);
+});
+
+test('五子棋同屏和联机都不能用按钮、H 键或落子支招', () => {
+  const { game } = setup(GomokuGame);
+  Object.assign(game.ui, { hud() {}, pads() {}, set() {}, say() {} });
+  for (const mode of ['duo', 'net']) {
+    game.room = mode === 'net' ? { myTurn: true, wins: [0, 0], seat: 0 } : null;
+    game.start(mode);
+    assert.ok(!JSON.stringify(game.intro.help).includes('支一招'));
+    game.core.place(0, 0);
+    game.core.chooseMove = () => assert.fail('双人对局不应自动推荐落点');
+    game.aim = { x: 0, y: 0, active: false };
+    assert.ok(!game.pads.some(p => p.id === 'hint'));
+    assert.equal(game.key('KeyH', true), false);
+    game.act('hint');
+    game.act('fire');
+    assert.equal(game.aim.active, false);
+    assert.equal(game.core.moves.length, 1);
+  }
+  game.room = null;
+  game.start('milk');
+  assert.ok(game.pads.some(p => p.id === 'hint'));
+});
+
+test('五子棋放大后仍能瞄准四角，拖动后松手不落子', () => {
+  const { game, send } = setup(GomokuGame);
+  game.layout(300, 400, 1);
+  const step = () => game.pixelOf(1, 0)[0] - game.pixelOf(0, 0)[0];
+  const fit = step();
+  game.toggleZoom();
+  assert.ok(Math.abs(step() - 2 * fit) < 1e-6);
+  const before = game.panX;
+  const length = game.core.moves.length;
+  send('pointerdown', 150, 205);
+  send('pointermove', 210, 202);
+  send('pointerup', 210, 202);
+  assert.ok(game.panX < before);
+  assert.equal(game.core.moves.length, length);
+  for (const x of [0, SIZE - 1]) for (const y of [0, SIZE - 1]) {
+    game.reveal(x, y);
+    assert.deepEqual(game.coordAt(...game.pixelOf(x, y)), { x, y });
+  }
+  game.toggleZoom();
+  assert.equal(step(), fit);
 });
 
 test('快速切瓜松手补齐最后一段，不会重复计算同一触点', () => {

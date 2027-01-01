@@ -1,4 +1,4 @@
-const CACHE = 'punpun-minis-v18';
+const CACHE = 'punpun-minis-v19';
 const CORE = ['./', './index.html'];
 
 self.addEventListener('install', (e) => {

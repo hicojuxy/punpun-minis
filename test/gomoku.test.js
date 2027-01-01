@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Gomoku, SIZE, PUNPUN, SESAME } from '../js/gomoku-core.js';
+import { Gomoku, SIZE, CENTER, STAR_POINTS, PUNPUN, SESAME } from '../js/gomoku-core.js';
 import { rngFrom } from '../js/util.js';
 
 function setupBoard(mode, stones, rng = rngFrom('gomoku')) {
@@ -44,7 +44,46 @@ test('四个轴向五子连珠与长连判定：横、竖、正斜、反斜均�
   assert.equal(overline.winLine.length, 6);
 });
 
-test('169 格下满无五连时判为平局', () => {
+test('26×26 棋盘的星位对称，开局居中，最远角落也能存盘和连五', () => {
+  assert.equal(SIZE, 26);
+  for (const [x, y] of STAR_POINTS) {
+    assert.ok(STAR_POINTS.some(([a, b]) => a === SIZE - 1 - x && b === SIZE - 1 - y));
+  }
+  const g = new Gomoku('blue');
+  assert.equal(g.board.length, 676);
+  assert.deepEqual(g.hint(), { x: CENTER, y: CENTER });
+  assert.ok(Math.abs(CENTER - 12.5) <= .5);
+  for (let i = 0; i < 4; i++) {
+    assert.ok(g.place(21 + i, 25));
+    assert.ok(g.place(i, 0));
+  }
+  const restored = Gomoku.restore(g.save());
+  assert.equal(restored.place(26, 25), false);
+  assert.equal(restored.place(25, 26), false);
+  assert.equal(restored.place(25, 25), true);
+  assert.equal(restored.winner, PUNPUN);
+});
+
+test('只有人机对局的玩家回合能支招', () => {
+  for (const mode of ['net', 'duo']) {
+    const g = new Gomoku(mode);
+    assert.equal(g.hint(), null);
+    g.place(25, 25);
+    assert.equal(g.hint(), null);
+    assert.equal(g.lastHint, null);
+    assert.equal(g.hints, 0);
+    assert.deepEqual(g.takeEvents().map(e => e.t), ['place']);
+  }
+  for (const mode of ['milk', 'blue', 'punpun']) {
+    const g = new Gomoku(mode);
+    const h = g.hint();
+    assert.ok(g.place(h.x, h.y));
+    assert.equal(g.hint(), null);
+    assert.equal(g.hints, 1);
+  }
+});
+
+test('676 格下满无五连时判为平局', () => {
   const g = new Gomoku('duo');
   // 每两列翻转一次的 2×1 色块图案，保证横竖斜最多连 3 子绝不成 5
   for (let y = 0; y < SIZE; y++) {
@@ -121,14 +160,14 @@ test('战术 AI：优先自己一步成五，严防对手冲四、连活三与�
   const crowded = new Gomoku('blue', rngFrom('edge-safe'));
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      if ((x === 0 && y === 0) || (x === 12 && y === 12)) continue;
+      if ((x === 0 && y === 0) || (x === SIZE - 1 && y === SIZE - 1)) continue;
       crowded.board[y * SIZE + x] = ((Math.floor(x / 2) + y) % 2 === 0) ? PUNPUN : SESAME;
       crowded.moves.push([x, y, crowded.board[y * SIZE + x]]);
     }
   }
   crowded.turn = SESAME;
   const edgeMove = crowded.chooseMove('blue', SESAME);
-  assert.ok(edgeMove && (edgeMove.x === 0 || edgeMove.x === 12));
+  assert.ok(edgeMove && (edgeMove.x === 0 || edgeMove.x === SIZE - 1));
 });
 
 test('悔棋与支招：人机模式悔棋一次撤回一轮回到玩家，双人模式撤回一子；支招指向制胜点', () => {
